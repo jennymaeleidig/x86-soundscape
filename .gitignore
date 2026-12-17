@@ -43,10 +43,6 @@ testem.log
 .DS_Store
 Thumbs.db
 
-# Stitch scratch output (keep the authored design system)
-.stitch/*
-!.stitch/DESIGN.md
-
 # Installed agent skills
 .agents/skills/
 

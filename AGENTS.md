@@ -15,7 +15,3 @@ Single-context — one `GLOSSARY.md` + `docs/adr/` at repo root. See `docs/agent
 ### Coding standards
 
 Read `CODING_STANDARDS.md` before writing or reviewing code.
-
-### Stitch design system
-
-`.stitch/DESIGN.md` is canonical and committed; the Stitch Canvas `DESIGN.md` is a published copy. Edit locally, push with `stitch save file DESIGN.md --file .stitch/DESIGN.md --etag <remote-etag>`, and after any Stitch agent turn re-fetch and reconcile remote `DESIGN.md` before overwriting either side. Canvas-only reference uploads under `reference/` are agent context, not repo sources.
