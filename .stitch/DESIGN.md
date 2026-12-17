@@ -22,7 +22,7 @@ A retro classic Macintosh desktop (System 1.0 / System 6 era) living inside the 
 There is no chromatic accent. Interaction is expressed by full inversion: white on black for hover, focus, active menu items, and selection; black on white at rest.
 
 ### Typography & Text Hierarchy
-- **Chicago Black (`#000000`)**: All UI text in the "Chicago" bitmap font (`assets/fonts/ChicagoFLF.ttf`), rendered without antialiasing expectation (`image-rendering: pixelated`).
+- **Chicago Black (`#000000`)**: All UI text in the pixel "Chicago" bitmap font (`src/assets/fonts/pixChicago.ttf`), rendered without antialiasing expectation (`image-rendering: pixelated`).
 - **Idle Dim**: `opacity: 0.55` on Now Playing / Ambience marquee rows when stopped or untuned.
 
 ### Functional States
@@ -46,7 +46,7 @@ colors:
 ## 3. Typography Rules
 
 - **Family**: `"Chicago"` throughout, with monospace-ish bitmap rendering at native sizes. No webfont substitution beyond system fallback.
-- **Font asset**: The `"Chicago"` font is stored in the Stitch Canvas project at `fonts/ChicagoFLF.ttf` (repo: `src/assets/fonts/ChicagoFLF.ttf`). Load it with `@font-face` pointing at that project file (or inline it as a base64 data URI in standalone captured HTML).
+- **Font asset**: The pixel `"Chicago"` font (`pixChicago.ttf`, internal family `"pix Chicago"`) is stored in the Stitch Canvas project at `fonts/pixChicago.ttf` (repo: `src/assets/fonts/pixChicago.ttf`) and aliased as `font-family: "Chicago"` in `src/styles.css`. Load it with `@font-face` pointing at that project file (or inline it as a base64 data URI in standalone captured HTML).
 - **Menubar / controls**: ~12–14px Chicago, regular weight; compact portrait shrink to `0.8rem` and `3px 6px` padding below `640px`.
 - **Window body**: `text-base` (16px) body copy, justified in About and Announcements.
 - **Metadata**: italic dates and secondary labels at `text-base`.
@@ -85,7 +85,7 @@ typography:
     fontWeight: 400
     lineHeight: 14px
   mono-sm:
-    fontFamily: "VT323"
+    fontFamily: "Pixelify Sans"
     fontSize: 14px
     fontWeight: 400
     lineHeight: 16px
