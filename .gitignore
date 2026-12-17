@@ -42,3 +42,13 @@ testem.log
 # System files
 .DS_Store
 Thumbs.db
+
+# Stitch scratch output (keep the authored design system)
+.stitch/*
+!.stitch/DESIGN.md
+
+# Installed agent skills
+.agents/skills/
+
+# Local Stitch project binding
+.stitch.json
