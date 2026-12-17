@@ -36,6 +36,10 @@ _Avoid_: pause, sleep
 The browser's OS media widget (`navigator.mediaSession`): metadata, playback state, and play/pause/previous/next controls.
 _Avoid_: OS widget, media controls
 
+**Station link**:
+A shareable URL that names a Station by its stable slug. Opening one selects that Station in the player without tuning or playing it; the address stays in step with the selected Station.
+_Avoid_: deep link, share link, track URL
+
 ## Desktop
 
 **Desktop**:
