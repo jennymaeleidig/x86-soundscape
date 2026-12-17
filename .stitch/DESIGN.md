@@ -1,3 +1,8 @@
+---
+name: "x86 Soundscape Design System"
+description: "A 1-bit monochrome classic Macintosh System 6 desktop design system with striped windows, bitmap icons, and CRT-framed media embeds."
+---
+
 # Design System: x86 Soundscape
 
 ## 1. Visual Theme & Atmosphere
@@ -25,13 +30,66 @@ There is no chromatic accent. Interaction is expressed by full inversion: white 
 - **Dragging / active title bar**: hand cursor swap and grabbing cursor over `.window.dragging`.
 - **Disabled menu readout**: hover invert suppressed for non-clickable readout rows.
 
+```yaml
+colors:
+  primary: "#000000"
+  on-primary: "#FFFFFF"
+  secondary: "#FFFFFF"
+  on-secondary: "#000000"
+  surface: "#FFFFFF"
+  on-surface: "#000000"
+  outline: "#000000"
+  system-grey: "#A5A5A5"
+  dark-grey: "#B6B7B8"
+```
+
 ## 3. Typography Rules
 
 - **Family**: `"Chicago"` throughout, with monospace-ish bitmap rendering at native sizes. No webfont substitution beyond system fallback.
+- **Font asset**: The `"Chicago"` font is stored in the Stitch Canvas project at `fonts/ChicagoFLF.ttf` (repo: `src/assets/fonts/ChicagoFLF.ttf`). Load it with `@font-face` pointing at that project file (or inline it as a base64 data URI in standalone captured HTML).
 - **Menubar / controls**: ~12–14px Chicago, regular weight; compact portrait shrink to `0.8rem` and `3px 6px` padding below `640px`.
 - **Window body**: `text-base` (16px) body copy, justified in About and Announcements.
 - **Metadata**: italic dates and secondary labels at `text-base`.
 - **Marquee rows**: single-line scrolling labels that never stop, even under `prefers-reduced-motion`, because the label is functional.
+
+```yaml
+typography:
+  headline-lg:
+    fontFamily: "Pixelify Sans"
+    fontSize: 20px
+    fontWeight: 700
+    lineHeight: 24px
+  headline-md:
+    fontFamily: "Pixelify Sans"
+    fontSize: 16px
+    fontWeight: 700
+    lineHeight: 20px
+  body-md:
+    fontFamily: "Pixelify Sans"
+    fontSize: 16px
+    fontWeight: 400
+    lineHeight: 24px
+  body-sm:
+    fontFamily: "Pixelify Sans"
+    fontSize: 14px
+    fontWeight: 400
+    lineHeight: 20px
+  label-lg:
+    fontFamily: "Pixelify Sans"
+    fontSize: 14px
+    fontWeight: 400
+    lineHeight: 16px
+  label-sm:
+    fontFamily: "Pixelify Sans"
+    fontSize: 12px
+    fontWeight: 400
+    lineHeight: 14px
+  mono-sm:
+    fontFamily: "VT323"
+    fontSize: 14px
+    fontWeight: 400
+    lineHeight: 16px
+```
 
 ## 4. Component Stylings
 
@@ -49,6 +107,34 @@ There is no chromatic accent. Interaction is expressed by full inversion: white 
 - **Breakpoints**: Single `max-width: 639px` portrait breakpoint shrinking menubar footprint and tucking windows to the left edge.
 - **Density**: Compact chrome, generous empty desktop space; windows overlap/cascade rather than tile.
 
+```yaml
+spacing:
+  gutter-xs: 4px
+  grouped-element: 6px
+  element: 8px
+  gutter-md: 16px
+  desktop-inset: 20px
+  applet-gap: 24px
+```
+
+```yaml
+rounded:
+  none: 0px
+  DEFAULT: 0px
+```
+
+```yaml
+motion:
+  invert:
+    duration: 0ms
+    delay: 0ms
+    timingFunction: linear
+  window-focus:
+    duration: 0ms
+    delay: 0ms
+    timingFunction: linear
+```
+
 ## 6. Design System Notes for Stitch Generation
 
 - **Atmosphere keywords**: Classic Macintosh System 6, 1-bit monochrome, pixel bitmap icons, striped title bars, hard 1px black borders, CRT scanlines, Winamp 2.91 classic skin.
@@ -56,3 +142,14 @@ There is no chromatic accent. Interaction is expressed by full inversion: white 
   - A white System 6 window with a 1px black border, striped title bar, and pixel Chicago text, floating over a plain white desktop with bitmap applet icons stacked on the right.
   - A white menubar with black Chicago menu labels and an inverted black-on-hover menu item, paired with an idle "Nothing playing" marquee readout on the right.
   - A grayscale CRT-framed embed window with 2px scanlines showing a retro weather display, bordered in hard black with no rounded corners or shadows.
+
+## Components
+
+Component implementations live as individual HTML sticker sheet files in
+`components/`. Each file contains the canonical, styled HTML components with
+`<!-- COMPONENT: name -->` comment markers. Read each file before use.
+
+- **Button** → `@components/button.html` — `button-primary`, `button-icon`, `button-with-icon`
+- **Card** → `@components/card.html` — `card-elevated`, `card-action`, `card-interactive`, `card-interactive-2`
+- **Dropdown Menu** → `@components/dropdown-menu.html` — `dropdown-menu-standard`, `dropdown-menu-with-icon`, `dropdown-menu-with-submenu`
+- **Typography** → `@components/typography.html` — `typography-display`, `typography-body`, `typography-label`
