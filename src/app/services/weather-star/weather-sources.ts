@@ -15,7 +15,6 @@ export const WS4KP: WeatherSource = {
   id: 'ws4kp',
   displayName: 'WeatherStar 4000+',
   baseUrl: WS4KP_BASE,
-  allow: 'geolocation',
   acceptsLocationParam: true,
   buildUrl: (location: string): string => {
     const encoded = encodeURIComponent(location);
@@ -28,7 +27,6 @@ export const RETRO: WeatherSource = {
   id: 'retro',
   displayName: 'RetroCast',
   baseUrl: 'https://weather.com/retro/',
-  allow: 'geolocation',
   acceptsLocationParam: false,
   buildUrl: (): string => 'https://weather.com/retro/',
 };
