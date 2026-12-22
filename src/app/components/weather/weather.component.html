@@ -25,7 +25,8 @@
     }
     <iframe
       [src]="svc.signedUrl()"
-      allow="geolocation"
+      sandbox="allow-scripts allow-same-origin"
+      referrerpolicy="no-referrer"
       class="ws-iframe"
       [class.ws-iframe-overscan]="svc.activeAppId() === 'ws4kp'"
       [class.ws-iframe-loading]="loading()"
