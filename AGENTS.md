@@ -6,7 +6,7 @@ Linear (`jennymaeleidig` / `JEN`, project `x86-soundscape`) via the `linear_jenn
 
 ### Triage labels
 
-Maps skill triage roles to Linear statuses (`Canceled`, `Duplicate`) and labels (`Bug`, `Feature`, `Improvement`, `Needs Triage`, `Needs Info`, `Agent Ready`, `Human Only`). See `docs/agents/triage-labels.md`.
+Maps skill triage roles to Linear statuses (`Backlog`, `Todo`, `Done`, `Canceled`, `Duplicate`) and labels (`Bug`, `Feature`, `Improvement`, `Needs Triage`, `Needs Info`, `Agent Ready`, `Human Only`); native triage is off, so `needs-triage` is `Backlog` + `Needs Triage`. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
