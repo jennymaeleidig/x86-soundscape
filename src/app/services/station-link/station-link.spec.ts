@@ -2,6 +2,9 @@ import Stations, { Station } from '../../data/stations';
 import {
   StationLinkEngine,
   StationLinkUrl,
+  resolveStationLink,
+  stationFromPath,
+  stationFromQuery,
   wireStationLink,
 } from './station-link';
 
@@ -135,6 +138,38 @@ class DrivenEngine implements StationLinkEngine {
 const [first, second, third] = Stations.stations;
 const stationLink = (station: Station) => `/station/${station.slug}`;
 
+describe('Station link resolution helpers', () => {
+  it('resolves a Station from the pathname independently of query and hash', () => {
+    expect(stationFromPath(stationLink(second), Stations.stations)).toBe(second);
+    expect(stationFromPath('/station/not-a-station', Stations.stations)).toBeUndefined();
+    expect(stationFromPath(`/station/${second.slug}/`, Stations.stations)).toBeUndefined();
+    expect(stationFromPath('/somewhere-else', Stations.stations)).toBeUndefined();
+  });
+
+  it('resolves a Station from the station query parameter only when it is known', () => {
+    expect(stationFromQuery(`?station=${second.slug}`, Stations.stations)).toBe(second);
+    expect(stationFromQuery('?preset=compact&station=' + third.slug, Stations.stations)).toBe(third);
+    expect(stationFromQuery('?station=not-a-station', Stations.stations)).toBeUndefined();
+    expect(stationFromQuery('', Stations.stations)).toBeUndefined();
+  });
+
+  it('prefers a valid path Station over a valid query Station', () => {
+    expect(
+      resolveStationLink(
+        stationLink(first),
+        `?station=${second.slug}`,
+        Stations.stations,
+      ),
+    ).toBe(first);
+    expect(
+      resolveStationLink('/somewhere-else', `?station=${second.slug}`, Stations.stations),
+    ).toBe(second);
+    expect(
+      resolveStationLink('/somewhere-else', '?station=not-a-station', Stations.stations),
+    ).toBeUndefined();
+  });
+});
+
 describe('Station link wiring', () => {
   it('cold-loads a valid slug by selecting it and revealing the row without tuning', () => {
     const engine = new DrivenEngine();
@@ -150,7 +185,78 @@ describe('Station link wiring', () => {
     expect(url.writes).toEqual([]);
   });
 
-  it('canonicalizes an unknown slug to the bare root and selects nothing', () => {
+  it('cold-loads a Station link with query and hash, selecting it without rewriting the URL', () => {
+    const engine = new DrivenEngine();
+    const url = new RecordingUrl(`${stationLink(second)}?preset=compact&autoplay=1#top`);
+
+    wireStationLink(engine, url, Stations.stations);
+
+    expect(engine.selectedStation()).toBe(second);
+    expect(engine.opened).toBe(1);
+    expect(engine.revealed).toEqual([second]);
+    expect(engine.currentStation()).toBeUndefined();
+    expect(url.pathname()).toBe(stationLink(second));
+    expect(url.search()).toBe('?preset=compact&autoplay=1');
+    expect(url.hash()).toBe('#top');
+    expect(url.writes).toEqual([]);
+  });
+
+  it('cold-loads a valid ?station query as a fallback and leaves the URL exactly as loaded', () => {
+    const engine = new DrivenEngine();
+    const url = new RecordingUrl(`/?station=${second.slug}&preset=compact#top`);
+
+    wireStationLink(engine, url, Stations.stations);
+
+    expect(engine.selectedStation()).toBe(second);
+    expect(engine.opened).toBe(1);
+    expect(engine.revealed).toEqual([second]);
+    expect(engine.currentStation()).toBeUndefined();
+    expect(url.pathname()).toBe('/');
+    expect(url.search()).toBe(`?station=${second.slug}&preset=compact`);
+    expect(url.hash()).toBe('#top');
+    expect(url.writes).toEqual([]);
+  });
+
+  it('prefers a valid path slug over a valid ?station query without rewriting', () => {
+    const engine = new DrivenEngine();
+    const url = new RecordingUrl(`${stationLink(first)}?station=${second.slug}&preset=split`);
+
+    wireStationLink(engine, url, Stations.stations);
+
+    expect(engine.selectedStation()).toBe(first);
+    expect(engine.revealed).toEqual([first]);
+    expect(url.pathname()).toBe(stationLink(first));
+    expect(url.search()).toBe(`?station=${second.slug}&preset=split`);
+    expect(url.writes).toEqual([]);
+  });
+
+  it('uses a valid ?station query when the path does not name a valid Station', () => {
+    const engine = new DrivenEngine();
+    const url = new RecordingUrl(`/station/not-a-station?station=${second.slug}&preset=compact`);
+
+    wireStationLink(engine, url, Stations.stations);
+
+    expect(engine.selectedStation()).toBe(second);
+    expect(engine.revealed).toEqual([second]);
+    expect(url.pathname()).toBe('/station/not-a-station');
+    expect(url.search()).toBe(`?station=${second.slug}&preset=compact`);
+    expect(url.writes).toEqual([]);
+  });
+
+  it('does not resolve an unknown ?station query and canonicalises only the pathname', () => {
+    const engine = new DrivenEngine();
+    const url = new RecordingUrl('/somewhere-else?station=not-a-station&preset=compact#top');
+
+    wireStationLink(engine, url, Stations.stations);
+
+    expect(engine.selectedStation()).toBeUndefined();
+    expect(url.pathname()).toBe('/');
+    expect(url.search()).toBe('?station=not-a-station&preset=compact');
+    expect(url.hash()).toBe('#top');
+    expect(url.writes).toEqual(['/?station=not-a-station&preset=compact#top']);
+  });
+
+  it('canonicalizes an unknown slug to the root and selects nothing', () => {
     const engine = new DrivenEngine();
     const url = new RecordingUrl('/station/not-a-station');
 
@@ -177,10 +283,10 @@ describe('Station link wiring', () => {
   });
 
   it.each([
-    ['query parameter', `${stationLink(second)}?x=1`],
-    ['hash fragment', `${stationLink(second)}#x`],
-    ['root query', '/?x=1'],
-  ])('rejects a %s variant and canonicalizes to the root', (_label, path) => {
+    ['unknown slug with query and hash', '/station/not-a-station?preset=compact#top', '/?preset=compact#top', '?preset=compact', '#top'],
+    ['off-route with query and hash', '/elsewhere?preset=split#top', '/?preset=split#top', '?preset=split', '#top'],
+    ['unknown ?station on the root', '/?station=not-a-station&preset=compact', undefined, '?station=not-a-station&preset=compact', ''],
+  ])('canonicalizes %s by changing only the pathname', (_label, path, write, search, hash) => {
     const engine = new DrivenEngine();
     const url = new RecordingUrl(path);
 
@@ -188,24 +294,60 @@ describe('Station link wiring', () => {
 
     expect(engine.selectedStation()).toBeUndefined();
     expect(url.pathname()).toBe('/');
-    expect(url.search()).toBe('');
-    expect(url.hash()).toBe('');
-    expect(url.writes).toEqual(['/']);
+    expect(url.search()).toBe(search);
+    expect(url.hash()).toBe(hash);
+    expect(url.writes).toEqual(write === undefined ? [] : [write]);
   });
 
-  it('writes the Station link with replaceState when a row is selected, and root when cleared', () => {
+  it('writes the Station link with replaceState when a row is selected, and root when cleared, preserving query and hash', () => {
     const engine = new DrivenEngine();
-    const url = new RecordingUrl('/');
+    const url = new RecordingUrl('/?preset=compact#top');
     wireStationLink(engine, url, Stations.stations);
 
     engine.clickStation(third);
-    expect(url.writes).toEqual([stationLink(third)]);
+    expect(url.writes).toEqual([`${stationLink(third)}?preset=compact#top`]);
 
     engine.clickStation(second);
-    expect(url.writes).toEqual([stationLink(third), stationLink(second)]);
+    expect(url.writes).toEqual([
+      `${stationLink(third)}?preset=compact#top`,
+      `${stationLink(second)}?preset=compact#top`,
+    ]);
 
     engine.clickStation(undefined);
-    expect(url.writes).toEqual([stationLink(third), stationLink(second), '/']);
+    expect(url.writes).toEqual([
+      `${stationLink(third)}?preset=compact#top`,
+      `${stationLink(second)}?preset=compact#top`,
+      '/?preset=compact#top',
+    ]);
+    expect(url.pathname()).toBe('/');
+    expect(url.search()).toBe('?preset=compact');
+    expect(url.hash()).toBe('#top');
+  });
+
+  it('writes the canonical path with the loaded query preserved when the next selection changes after an initial ?station load', () => {
+    const engine = new DrivenEngine();
+    const url = new RecordingUrl(`/?station=${second.slug}&preset=compact`);
+    wireStationLink(engine, url, Stations.stations);
+    expect(url.writes).toEqual([]);
+
+    engine.clickStation(third);
+
+    expect(url.writes).toEqual([`${stationLink(third)}?station=${second.slug}&preset=compact`]);
+    expect(url.pathname()).toBe(stationLink(third));
+    expect(url.search()).toBe(`?station=${second.slug}&preset=compact`);
+  });
+
+  it('suppresses redundant writes by comparing pathname only', () => {
+    const engine = new DrivenEngine();
+    const url = new RecordingUrl(`${stationLink(second)}?preset=compact#top`);
+    wireStationLink(engine, url, Stations.stations);
+
+    engine.clickStation(second);
+
+    expect(url.writes).toEqual([]);
+    expect(url.pathname()).toBe(stationLink(second));
+    expect(url.search()).toBe('?preset=compact');
+    expect(url.hash()).toBe('#top');
   });
 
   it('writes the most recently acted-on Station when several rows are selected', () => {
@@ -255,27 +397,43 @@ describe('Station link wiring', () => {
     expect(url.writes).toEqual([]);
   });
 
-  it('popstate to the root clears the selection', () => {
+  it('popstate to a valid ?station query resolves it and leaves the URL unchanged', () => {
     const engine = new DrivenEngine();
-    const url = new RecordingUrl(stationLink(second));
+    const url = new RecordingUrl('/');
     wireStationLink(engine, url, Stations.stations);
 
-    url.navigate('/');
+    url.navigate(`/?station=${third.slug}&preset=split`);
 
-    expect(engine.selectedStation()).toBeUndefined();
-    expect(url.pathname()).toBe('/');
+    expect(engine.selectedStation()).toBe(third);
+    expect(engine.revealed).toEqual([third]);
+    expect(url.search()).toBe(`?station=${third.slug}&preset=split`);
+    expect(url.writes).toEqual([]);
   });
 
-  it('popstate to an unknown slug clears selection and rewrites the root', () => {
+  it('popstate to the root clears the selection without touching query parameters', () => {
     const engine = new DrivenEngine();
     const url = new RecordingUrl(stationLink(second));
     wireStationLink(engine, url, Stations.stations);
 
-    url.navigate('/station/nope');
+    url.navigate('/?preset=split');
 
     expect(engine.selectedStation()).toBeUndefined();
     expect(url.pathname()).toBe('/');
-    expect(url.writes).toEqual(['/']);
+    expect(url.search()).toBe('?preset=split');
+  });
+
+  it('popstate to an unknown slug clears selection and canonicalises only the pathname', () => {
+    const engine = new DrivenEngine();
+    const url = new RecordingUrl(stationLink(second));
+    wireStationLink(engine, url, Stations.stations);
+
+    url.navigate('/station/nope?preset=compact#top');
+
+    expect(engine.selectedStation()).toBeUndefined();
+    expect(url.pathname()).toBe('/');
+    expect(url.search()).toBe('?preset=compact');
+    expect(url.hash()).toBe('#top');
+    expect(url.writes).toEqual(['/?preset=compact#top']);
   });
 
   it('disposing the wiring releases both engine subscriptions and popstate', () => {
