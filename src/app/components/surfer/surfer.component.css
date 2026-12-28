@@ -45,59 +45,73 @@
   margin-left: 77%;
 }
 
-.auto-surf-toggle {
-  /*
-   * system.css sizes every .btn at min 59x20 with 18px type; the diskette-slot
-   * control is deliberately smaller so it sits above the marquee without
-   * competing with it. The library's border image and disabled colors stay.
-   */
-  display: block;
-  width: 100%;
-  min-height: 0;
-  height: 3cqw;
-  padding: 0 var(--grouped-element-spacing);
-  font-size: 2.1cqw;
-  line-height: 1;
-  border-width: 2.5px;
-}
-
-/*
- * system.css only inverts .btn while :active; an on toggle keeps the library's
- * black-fill/white-text pressed treatment so its state reads without color.
- */
-.auto-surf-toggle[aria-pressed="true"] {
-  background: var(--secondary);
-  color: var(--primary);
-  border-radius: var(--grouped-element-spacing);
-}
-
+.auto-surf-toggle,
 .auto-surf-interval {
   /*
-   * system.css gives select a 10rem width, 18px type, 20px left padding and a
-   * 17px arrow, and leaves its background transparent. The slot needs a compact
-   * white field so its text stays legible over the dithered chassis; the
-   * library border, arrow artwork and box-shadow stay intact at this scale.
+   * Match the marquee's flat black field and white type. system.css's button
+   * and select treatments add border-image, border, box-shadow and radius; the
+   * diskette-slot controls strip them so only the black/white contrast remains.
    */
   display: block;
   box-sizing: border-box;
   width: 100%;
-  background-color: var(--primary);
-  color: var(--secondary);
-  height: 3cqw;
+  min-width: 0;
   min-height: 0;
-  padding-left: var(--grouped-element-spacing);
+  height: 3cqw;
+  padding: 0 var(--grouped-element-spacing);
+  background-color: var(--secondary);
+  color: var(--primary);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  font-family: Chicago_12;
   font-size: 2.1cqw;
-  line-height: 1;
-  background-position: top 0.35cqw right 0.35cqw;
-  background-size: 2.6cqw 2.6cqw;
+  line-height: 3cqw;
+}
+
+.auto-surf-toggle {
+  cursor: pointer;
 }
 
 /*
- * system.css styles disabled .btn controls but ships no disabled select rule;
- * grey the value out with the theme token while keeping the field legible.
+ * The toggle shows its on state by inverting the same flat black/white
+ * treatment; no extra border, shadow or radius is added.
  */
+.auto-surf-toggle[aria-pressed="true"] {
+  background-color: var(--primary);
+  color: var(--secondary);
+}
+
+.auto-surf-toggle:active {
+  border-radius: 0;
+}
+
+.auto-surf-interval {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  padding-right: 4cqw;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 5'%3E%3Cpath fill='%23fff' d='M0 0h8L4 5z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 1.2cqw center;
+  background-size: 2cqw 1.25cqw;
+  cursor: pointer;
+}
+
+/* Disabled controls keep the flat field and only grey the white type. */
+.auto-surf-toggle:disabled,
 .auto-surf-interval:disabled {
+  background-color: var(--secondary);
   color: var(--disabled);
+  border: 0;
+  border-image: none;
+  border-radius: 0;
+  box-shadow: none;
+  cursor: default;
+}
+
+.auto-surf-interval:disabled {
+  opacity: 1;
 }
 
 ::ng-deep .om-marquee-content {
