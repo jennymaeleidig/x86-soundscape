@@ -302,7 +302,7 @@ export class WinampService implements OnDestroy {
       this.dispatchPositions(this.centredPositions());
       return;
     }
-    this.dispatchPositions(validated);
+    this.setWindowPositions(validated);
   }
 
   private dispatchPositions(positions: WinampPositionMap): void {
@@ -387,8 +387,8 @@ export class WinampService implements OnDestroy {
     if (!union) {
       throw new Error('Winamp layout has no windows to centre');
     }
-    const offsetX = Math.ceil((rect.width - union.width) / 2 - union.left);
-    const offsetY = Math.ceil((rect.height - union.height) / 2 - union.top);
+    const offsetX = Math.ceil((rect.width - union.width) / 2 - union.x);
+    const offsetY = Math.ceil((rect.height - union.height) / 2 - union.y);
     const centred = {} as Record<WinampWindowId, WinampPoint>;
     for (const id of WINAMP_WINDOW_IDS) {
       centred[id] = {

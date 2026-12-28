@@ -18,7 +18,7 @@
         <om-marquee [pauseOnHover]="false">
           <ng-template>
             <div
-              title="{{ getTooltip(videoData.title, videoData.uploader) }}"
+              [title]="tooltip()"
               class="item text-white w-full h-full text-nowrap"
             >
               Now Playing: <i>{{ videoData.title }}</i> by

@@ -1,5 +1,9 @@
 import type { Mock } from 'vitest';
-import { ApplicationRef } from '@angular/core';
+import {
+  ApplicationRef,
+  type EnvironmentProviders,
+  type Provider,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { drainMicrotasks, withFakeTimers } from '../../../testing/flush';
@@ -26,7 +30,38 @@ import { SurferService } from '../surfer/surfer.service';
 import { WeatherStarService } from '../weather-star/weather-star.service';
 import { defaultWinampWindows } from '../winamp/layout';
 
-function ambienceMock() {
+interface AmbienceMock {
+  state: Mock;
+  play: Mock;
+  stop: Mock;
+  togglePlayback: Mock;
+  shuffle: Mock;
+  toggle: Mock;
+  volumeUp: Mock;
+  volumeDown: Mock;
+}
+
+interface SurferMock {
+  currentChannel: Mock;
+  videoUrl: Mock;
+  autoSurf: Mock;
+  intervalMinutes: Mock;
+  next: Mock;
+  toggleAutoSurf: Mock;
+  setInterval: Mock;
+}
+
+interface WeatherMock {
+  activeAppId: Mock;
+  location: Mock;
+  toggle: Mock;
+  setActiveApp: Mock;
+  updateLocation: Mock;
+}
+
+type WinampMock = ReturnType<typeof winampMock>;
+
+function ambienceMock(): AmbienceMock {
   return {
     state: vi.fn(() => ({
       sound: null,
@@ -44,7 +79,7 @@ function ambienceMock() {
   };
 }
 
-function surferMock() {
+function surferMock(): SurferMock {
   return {
     currentChannel: vi.fn(() => CHANNELS[0]),
     videoUrl: vi.fn(() => null),
@@ -56,7 +91,7 @@ function surferMock() {
   };
 }
 
-function weatherMock() {
+function weatherMock(): WeatherMock {
   return {
     activeAppId: vi.fn(() => 'ws4kp'),
     location: vi.fn(() => 'Richmond, VA, USA'),
@@ -86,43 +121,105 @@ function winampMock() {
   };
 }
 
+const desktopRect = (width = 1000, height = 500) => () =>
+  ({
+    left: 0,
+    top: 0,
+    width,
+    height,
+    right: width,
+    bottom: height,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  }) as DOMRect;
+
+interface AutomationFixtureOptions {
+  desktopRect?: () => DOMRect;
+  providers?: () => (Provider | EnvironmentProviders)[];
+  winamp?: WinampMock;
+  ambience?: AmbienceMock | null;
+  surfer?: SurferMock | null;
+  weather?: WeatherMock | null;
+  selectedStation?: () => Station | undefined;
+  provideStationLink?: boolean;
+  provideMount?: boolean;
+  spyConsoleError?: boolean;
+}
+
+function setupAutomationFixture(options: AutomationFixtureOptions = {}) {
+  window.history.replaceState(null, '', '/');
+  const desktop = document.createElement('div');
+  desktop.className = 'desktop-bounds';
+  if (options.desktopRect) desktop.getBoundingClientRect = options.desktopRect;
+  document.body.append(desktop);
+  const mount = vi.fn(() => ({ destroy: vi.fn() }));
+  const winamp = options.winamp ?? winampMock();
+  const ambience =
+    options.ambience === null ? null : (options.ambience ?? ambienceMock());
+  const surfer =
+    options.surfer === null ? null : (options.surfer ?? surferMock());
+  const weather =
+    options.weather === null ? null : (options.weather ?? weatherMock());
+  if (options.spyConsoleError) {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  }
+  const providers: (Provider | EnvironmentProviders)[] = [
+    { provide: DesktopBounds, useValue: { element: desktop } },
+    { provide: WinampService, useValue: winamp },
+    ...(options.providers?.() ?? []),
+  ];
+  if (options.provideMount !== false) {
+    providers.push({ provide: MountService, useValue: { mount } });
+  }
+  if (options.provideStationLink !== false) {
+    providers.push({
+      provide: StationLinkService,
+      useValue: {
+        selectedStation: options.selectedStation ?? (() => undefined),
+      },
+    });
+  }
+  if (ambience) {
+    providers.push({ provide: AmbienceService, useValue: ambience });
+  }
+  if (surfer) {
+    providers.push({ provide: SurferService, useValue: surfer });
+  }
+  if (weather) {
+    providers.push({ provide: WeatherStarService, useValue: weather });
+  }
+  TestBed.configureTestingModule({ providers });
+  return { desktop, mount, winamp, ambience, surfer, weather };
+}
+
+function cleanupAutomationFixture(desktop: HTMLDivElement | undefined) {
+  TestBed.resetTestingModule();
+  Reflect.deleteProperty(window, 'x86');
+  desktop?.remove();
+  window.history.replaceState(null, '', '/');
+  vi.restoreAllMocks();
+}
+
+const command = (action: unknown, args: unknown = []) =>
+  window.dispatchEvent(
+    new CustomEvent('x86:command', { detail: { action, args } }),
+  );
+
+async function becomeReady(appRef?: ApplicationRef): Promise<void> {
+  const ref = appRef ?? TestBed.inject(ApplicationRef);
+  ref.tick();
+  await drainMicrotasks();
+}
+
 describe('AutomationService', () => {
-  let mount: Mock;
   let desktop: HTMLDivElement;
 
   beforeEach(() => {
-    window.history.replaceState(null, '', '/');
-    desktop = document.createElement('div');
-    desktop.className = 'desktop-bounds';
-    document.body.append(desktop);
-    mount = vi.fn(() => ({ destroy: vi.fn() }));
-
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: MountService, useValue: { mount } },
-        { provide: DesktopBounds, useValue: { element: desktop } },
-        {
-          provide: StationLinkService,
-          useValue: { selectedStation: () => undefined },
-        },
-        {
-          provide: WinampService,
-          useValue: winampMock(),
-        },
-        { provide: AmbienceService, useValue: ambienceMock() },
-        { provide: SurferService, useValue: surferMock() },
-        { provide: WeatherStarService, useValue: weatherMock() },
-      ],
-    });
+    desktop = setupAutomationFixture().desktop;
   });
 
-  afterEach(() => {
-    TestBed.resetTestingModule();
-    Reflect.deleteProperty(window, 'x86');
-    desktop.remove();
-    window.history.replaceState(null, '', '/');
-    vi.restoreAllMocks();
-  });
+  afterEach(() => cleanupAutomationFixture(desktop));
 
   it('attaches window.x86 immediately on construction', () => {
     TestBed.inject(AutomationService);
@@ -169,42 +266,13 @@ describe('AutomationService', () => {
 });
 
 describe('AutomationService window commands and initialisation', () => {
-  let mount: Mock;
   let desktop: HTMLDivElement;
 
   beforeEach(() => {
-    window.history.replaceState(null, '', '/');
-    desktop = document.createElement('div');
-    desktop.className = 'desktop-bounds';
-    document.body.append(desktop);
-    mount = vi.fn(() => ({ destroy: vi.fn() }));
-
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: MountService, useValue: { mount } },
-        { provide: DesktopBounds, useValue: { element: desktop } },
-        {
-          provide: StationLinkService,
-          useValue: { selectedStation: () => undefined },
-        },
-        {
-          provide: WinampService,
-          useValue: winampMock(),
-        },
-        { provide: AmbienceService, useValue: ambienceMock() },
-        { provide: SurferService, useValue: surferMock() },
-        { provide: WeatherStarService, useValue: weatherMock() },
-      ],
-    });
+    desktop = setupAutomationFixture().desktop;
   });
 
-  afterEach(() => {
-    TestBed.resetTestingModule();
-    Reflect.deleteProperty(window, 'x86');
-    desktop.remove();
-    window.history.replaceState(null, '', '/');
-    vi.restoreAllMocks();
-  });
+  afterEach(() => cleanupAutomationFixture(desktop));
 
   it('queues mutations before ready, then flushes them in arrival order, ticks, and emits ready once', async () => {
     const ready = vi.fn();
@@ -265,50 +333,14 @@ describe('AutomationService window commands and initialisation', () => {
 });
 
 describe('AutomationService Pop-up commands', () => {
-  let mount: Mock;
   let desktop: HTMLDivElement;
-  let appRef: ApplicationRef;
-
-  const becomeReady = async () => {
-    appRef.tick();
-    await drainMicrotasks();
-  };
 
   beforeEach(() => {
-    window.history.replaceState(null, '', '/');
-    desktop = document.createElement('div');
-    desktop.className = 'desktop-bounds';
-    document.body.append(desktop);
-    mount = vi.fn(() => ({ destroy: vi.fn() }));
-
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: MountService, useValue: { mount } },
-        { provide: DesktopBounds, useValue: { element: desktop } },
-        {
-          provide: StationLinkService,
-          useValue: { selectedStation: () => undefined },
-        },
-        {
-          provide: WinampService,
-          useValue: winampMock(),
-        },
-        { provide: AmbienceService, useValue: ambienceMock() },
-        { provide: SurferService, useValue: surferMock() },
-        { provide: WeatherStarService, useValue: weatherMock() },
-      ],
-    });
+    desktop = setupAutomationFixture().desktop;
     TestBed.inject(AutomationService);
-    appRef = TestBed.inject(ApplicationRef);
   });
 
-  afterEach(() => {
-    TestBed.resetTestingModule();
-    Reflect.deleteProperty(window, 'x86');
-    desktop.remove();
-    window.history.replaceState(null, '', '/');
-    vi.restoreAllMocks();
-  });
+  afterEach(() => cleanupAutomationFixture(desktop));
 
   it('opens and closes Pop-ups by lowercase name and reports the active id in getState', async () => {
     await becomeReady();
@@ -342,56 +374,18 @@ describe('AutomationService Pop-up commands', () => {
 });
 
 describe('AutomationService validation and command bus', () => {
-  let mount: Mock;
   let desktop: HTMLDivElement;
   let appRef: ApplicationRef;
 
-  const becomeReady = async () => {
-    appRef.tick();
-    await drainMicrotasks();
-  };
-
-  const command = (action: unknown, args: unknown = []) =>
-    window.dispatchEvent(
-      new CustomEvent('x86:command', { detail: { action, args } }),
-    );
-
   beforeEach(() => {
-    window.history.replaceState(null, '', '/');
-    desktop = document.createElement('div');
-    desktop.className = 'desktop-bounds';
-    document.body.append(desktop);
-    mount = vi.fn(() => ({ destroy: vi.fn() }));
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: MountService, useValue: { mount } },
-        { provide: DesktopBounds, useValue: { element: desktop } },
-        {
-          provide: StationLinkService,
-          useValue: { selectedStation: () => undefined },
-        },
-        {
-          provide: WinampService,
-          useValue: winampMock(),
-        },
-        { provide: AmbienceService, useValue: ambienceMock() },
-        { provide: SurferService, useValue: surferMock() },
-        { provide: WeatherStarService, useValue: weatherMock() },
-      ],
-    });
+    desktop = setupAutomationFixture({
+      spyConsoleError: true,
+    }).desktop;
     TestBed.inject(AutomationService);
     appRef = TestBed.inject(ApplicationRef);
   });
 
-  afterEach(() => {
-    TestBed.resetTestingModule();
-    Reflect.deleteProperty(window, 'x86');
-    desktop.remove();
-    window.history.replaceState(null, '', '/');
-    vi.restoreAllMocks();
-  });
+  afterEach(() => cleanupAutomationFixture(desktop));
 
   it('matches Feature ids case-insensitively and reports lowercase ids with partial bounds merging', async () => {
     await becomeReady();
@@ -608,54 +602,17 @@ describe('AutomationService validation and command bus', () => {
 });
 
 describe('AutomationService radio and Webamp commands', () => {
-  let mount: Mock;
   let desktop: HTMLDivElement;
   let appRef: ApplicationRef;
   let winamp: ReturnType<typeof winampMock>;
 
-  const becomeReady = async () => {
-    appRef.tick();
-    await drainMicrotasks();
-  };
-
-  const command = (action: string, args: unknown[] = []) =>
-    window.dispatchEvent(
-      new CustomEvent('x86:command', { detail: { action, args } }),
-    );
-
   beforeEach(() => {
-    window.history.replaceState(null, '', '/');
-    desktop = document.createElement('div');
-    desktop.className = 'desktop-bounds';
-    document.body.append(desktop);
-    mount = vi.fn(() => ({ destroy: vi.fn() }));
-    winamp = winampMock();
-
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: MountService, useValue: { mount } },
-        { provide: DesktopBounds, useValue: { element: desktop } },
-        {
-          provide: StationLinkService,
-          useValue: { selectedStation: () => undefined },
-        },
-        { provide: WinampService, useValue: winamp },
-        { provide: AmbienceService, useValue: ambienceMock() },
-        { provide: SurferService, useValue: surferMock() },
-        { provide: WeatherStarService, useValue: weatherMock() },
-      ],
-    });
+    ({ desktop, winamp } = setupAutomationFixture());
     TestBed.inject(AutomationService);
     appRef = TestBed.inject(ApplicationRef);
   });
 
-  afterEach(() => {
-    TestBed.resetTestingModule();
-    Reflect.deleteProperty(window, 'x86');
-    desktop.remove();
-    window.history.replaceState(null, '', '/');
-    vi.restoreAllMocks();
-  });
+  afterEach(() => cleanupAutomationFixture(desktop));
 
   it('exposes flat radio and layout methods and delegates each call', async () => {
     await becomeReady();
@@ -857,7 +814,6 @@ describe('AutomationService radio and Webamp commands', () => {
 });
 
 describe('AutomationService Ambience, Surfer, and Weather commands', () => {
-  let mount: Mock;
   let desktop: HTMLDivElement;
   let appRef: ApplicationRef;
   let ambience: {
@@ -887,15 +843,7 @@ describe('AutomationService Ambience, Surfer, and Weather commands', () => {
     updateLocation: Mock;
   };
 
-  const becomeReady = async () => {
-    appRef.tick();
-    await drainMicrotasks();
-  };
 
-  const command = (action: string, args: unknown[] = []) =>
-    window.dispatchEvent(
-      new CustomEvent('x86:command', { detail: { action, args } }),
-    );
 
   const ambienceState = {
     sound: { path: 'a.mp3', name: 'A', creator: 'C' },
@@ -909,64 +857,16 @@ describe('AutomationService Ambience, Surfer, and Weather commands', () => {
   };
 
   beforeEach(() => {
-    window.history.replaceState(null, '', '/');
-    desktop = document.createElement('div');
-    desktop.className = 'desktop-bounds';
-    document.body.append(desktop);
-    mount = vi.fn(() => ({ destroy: vi.fn() }));
-    ambience = {
-      state: vi.fn(() => ({
-        sound: null,
-        volume: 0.5,
-        muted: false,
-        playing: false,
-      })),
-      play: vi.fn(),
-      stop: vi.fn(),
-      togglePlayback: vi.fn(),
-      shuffle: vi.fn(),
-      toggle: vi.fn(),
-      volumeUp: vi.fn(),
-      volumeDown: vi.fn(),
-    };
-    surfer = {
-      currentChannel: vi.fn(() => surferChannel),
-      videoUrl: vi.fn(() => null),
-      autoSurf: vi.fn(() => false),
-      intervalMinutes: vi.fn(() => 5),
-      next: vi.fn(),
-      toggleAutoSurf: vi.fn(),
-      setInterval: vi.fn(),
-    };
-    weather = {
-      activeAppId: vi.fn(() => 'ws4kp'),
-      location: vi.fn(() => 'Richmond, VA, USA'),
-      toggle: vi.fn(),
-      setActiveApp: vi.fn(),
-      updateLocation: vi.fn(),
-    };
-
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: MountService, useValue: { mount } },
-        { provide: DesktopBounds, useValue: { element: desktop } },
-        { provide: WinampService, useValue: winampMock() },
-        { provide: AmbienceService, useValue: ambience },
-        { provide: SurferService, useValue: surfer },
-        { provide: WeatherStarService, useValue: weather },
-      ],
-    });
+    const fixture = setupAutomationFixture({ provideStationLink: false });
+    desktop = fixture.desktop;
+    ambience = fixture.ambience!;
+    surfer = fixture.surfer!;
+    weather = fixture.weather!;
     TestBed.inject(AutomationService);
     appRef = TestBed.inject(ApplicationRef);
   });
 
-  afterEach(() => {
-    TestBed.resetTestingModule();
-    Reflect.deleteProperty(window, 'x86');
-    desktop.remove();
-    window.history.replaceState(null, '', '/');
-    vi.restoreAllMocks();
-  });
+  afterEach(() => cleanupAutomationFixture(desktop));
 
   it('exposes the ambience namespace with toggle/mute mappings and state', async () => {
     await becomeReady();
@@ -1198,45 +1098,24 @@ describe('AutomationService Ambience, Surfer, and Weather commands', () => {
 });
 
 describe('AutomationService Surfer integration without a Window', () => {
-  let mount: Mock;
   let desktop: HTMLDivElement;
-  let appRef: ApplicationRef;
   let httpMock: HttpTestingController;
 
-  const becomeReady = async () => {
-    appRef.tick();
-    await drainMicrotasks();
-  };
-
   beforeEach(() => {
-    window.history.replaceState(null, '', '/');
-    desktop = document.createElement('div');
-    desktop.className = 'desktop-bounds';
-    document.body.append(desktop);
-    mount = vi.fn(() => ({ destroy: vi.fn() }));
+    desktop = setupAutomationFixture({
+      surfer: null,
+      provideStationLink: false,
+      providers: () => [provideHttpClient(withXhr()), provideHttpClientTesting()],
+    }).desktop;
   });
 
   afterEach(() => {
     httpMock?.verify();
-    TestBed.resetTestingModule();
-    Reflect.deleteProperty(window, 'x86');
-    desktop.remove();
-    window.history.replaceState(null, '', '/');
-    vi.restoreAllMocks();
+    cleanupAutomationFixture(desktop);
   });
 
   it('loads no Surfer video before ready and drives next/auto-surf/interval with no Window open', async () => {
-    TestBed.configureTestingModule({
-      providers: [
-        provideHttpClient(withXhr()),
-        provideHttpClientTesting(),
-        { provide: MountService, useValue: { mount } },
-        { provide: DesktopBounds, useValue: { element: desktop } },
-        { provide: WinampService, useValue: winampMock() },
-      ],
-    });
     TestBed.inject(AutomationService);
-    appRef = TestBed.inject(ApplicationRef);
     httpMock = TestBed.inject(HttpTestingController);
 
     expect(window.x86.surfer.state().videoUrl).toBeNull();
@@ -1271,60 +1150,17 @@ describe('AutomationService Surfer integration without a Window', () => {
 describe('AutomationService layout presets', () => {
   let mount: Mock;
   let desktop: HTMLDivElement;
-  let appRef: ApplicationRef;
   let winamp: ReturnType<typeof winampMock>;
 
-  const becomeReady = async () => {
-    appRef.tick();
-    await drainMicrotasks();
-  };
-
   beforeEach(() => {
-    window.history.replaceState(null, '', '/');
-    desktop = document.createElement('div');
-    desktop.className = 'desktop-bounds';
-    desktop.getBoundingClientRect = () =>
-      ({
-        left: 0,
-        top: 0,
-        width: 1000,
-        height: 500,
-        right: 1000,
-        bottom: 500,
-        x: 0,
-        y: 0,
-        toJSON: () => ({}),
-      }) as DOMRect;
-    document.body.append(desktop);
-    mount = vi.fn(() => ({ destroy: vi.fn() }));
-    winamp = winampMock();
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: MountService, useValue: { mount } },
-        { provide: DesktopBounds, useValue: { element: desktop } },
-        {
-          provide: StationLinkService,
-          useValue: { selectedStation: () => undefined },
-        },
-        { provide: WinampService, useValue: winamp },
-        { provide: AmbienceService, useValue: ambienceMock() },
-        { provide: SurferService, useValue: surferMock() },
-        { provide: WeatherStarService, useValue: weatherMock() },
-      ],
-    });
+    ({ mount, desktop, winamp } = setupAutomationFixture({
+      desktopRect: desktopRect(),
+      spyConsoleError: true,
+    }));
     TestBed.inject(AutomationService);
-    appRef = TestBed.inject(ApplicationRef);
   });
 
-  afterEach(() => {
-    TestBed.resetTestingModule();
-    Reflect.deleteProperty(window, 'x86');
-    desktop.remove();
-    window.history.replaceState(null, '', '/');
-    vi.restoreAllMocks();
-  });
+  afterEach(() => cleanupAutomationFixture(desktop));
 
   it('applies split: closes unlisted managed Windows, opens listed Windows in order with resolved bounds, and centres Winamp', async () => {
     await becomeReady();
@@ -1428,65 +1264,20 @@ describe('AutomationService layout presets', () => {
 });
 
 describe('AutomationService URL bootstrap', () => {
-  let mount: Mock;
   let desktop: HTMLDivElement;
-  let appRef: ApplicationRef;
   let winamp: ReturnType<typeof winampMock>;
   let selected: Station | undefined;
 
-  const becomeReady = async () => {
-    appRef = TestBed.inject(ApplicationRef);
-    appRef.tick();
-    await drainMicrotasks();
-  };
-
-  const rect = (width = 1000, height = 500) =>
-    ({
-      left: 0,
-      top: 0,
-      width,
-      height,
-      right: width,
-      bottom: height,
-      x: 0,
-      y: 0,
-      toJSON: () => ({}),
-    }) as DOMRect;
-
   beforeEach(() => {
-    window.history.replaceState(null, '', '/');
     selected = undefined;
-    desktop = document.createElement('div');
-    desktop.className = 'desktop-bounds';
-    desktop.getBoundingClientRect = () => rect();
-    document.body.append(desktop);
-    mount = vi.fn(() => ({ destroy: vi.fn() }));
-    winamp = winampMock();
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: MountService, useValue: { mount } },
-        { provide: DesktopBounds, useValue: { element: desktop } },
-        {
-          provide: StationLinkService,
-          useValue: { selectedStation: () => selected },
-        },
-        { provide: WinampService, useValue: winamp },
-        { provide: AmbienceService, useValue: ambienceMock() },
-        { provide: SurferService, useValue: surferMock() },
-        { provide: WeatherStarService, useValue: weatherMock() },
-      ],
-    });
+    ({ desktop, winamp } = setupAutomationFixture({
+      desktopRect: desktopRect(),
+      spyConsoleError: true,
+      selectedStation: () => selected,
+    }));
   });
 
-  afterEach(() => {
-    TestBed.resetTestingModule();
-    Reflect.deleteProperty(window, 'x86');
-    desktop.remove();
-    window.history.replaceState(null, '', '/');
-    vi.restoreAllMocks();
-  });
+  afterEach(() => cleanupAutomationFixture(desktop));
 
   it('applies ?preset before queued commands and emits x86:ready last', async () => {
     window.history.replaceState(null, '', '/?preset=split');
@@ -1637,53 +1428,20 @@ describe('AutomationService URL bootstrap', () => {
 
 describe('AutomationService URL bootstrap with the real Station link service', () => {
   let desktop: HTMLDivElement;
-  let engine: LinkStoreEngine;
   let winamp: ReturnType<typeof winampMock>;
 
   beforeEach(() => {
-    window.history.replaceState(null, '', '/');
-    desktop = document.createElement('div');
-    desktop.className = 'desktop-bounds';
-    desktop.getBoundingClientRect = () =>
-      ({
-        left: 0,
-        top: 0,
-        width: 1000,
-        height: 500,
-        right: 1000,
-        bottom: 500,
-        x: 0,
-        y: 0,
-        toJSON: () => ({}),
-      }) as DOMRect;
-    document.body.append(desktop);
-    engine = new LinkStoreEngine();
-    winamp = winampMock();
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-
-    TestBed.configureTestingModule({
-      providers: [
-        {
-          provide: MountService,
-          useValue: { mount: vi.fn(() => ({ destroy: vi.fn() })) },
-        },
-        { provide: DesktopBounds, useValue: { element: desktop } },
-        { provide: WEBAMP_ENGINE, useValue: engine },
-        { provide: WinampService, useValue: winamp },
-        { provide: AmbienceService, useValue: ambienceMock() },
-        { provide: SurferService, useValue: surferMock() },
-        { provide: WeatherStarService, useValue: weatherMock() },
+    ({ desktop, winamp } = setupAutomationFixture({
+      desktopRect: desktopRect(),
+      spyConsoleError: true,
+      provideStationLink: false,
+      providers: () => [
+        { provide: WEBAMP_ENGINE, useValue: new LinkStoreEngine() },
       ],
-    });
+    }));
   });
 
-  afterEach(() => {
-    TestBed.resetTestingModule();
-    Reflect.deleteProperty(window, 'x86');
-    desktop.remove();
-    window.history.replaceState(null, '', '/');
-    vi.restoreAllMocks();
-  });
+  afterEach(() => cleanupAutomationFixture(desktop));
 
   it('selects the path Station first, keeps combined URL parameters unrewritten, applies the preset and autoplays it', async () => {
     const [first, second] = [Stations.stations[0], Stations.stations[1]];
@@ -1862,7 +1620,6 @@ class LinkStoreEngine {
 
 describe('AutomationService applyPreset after a manual Window drag', () => {
   let desktop: HTMLDivElement;
-  let winamp: ReturnType<typeof winampMock>;
 
   const rect = (left: number, top: number, width: number, height: number) =>
     ({
@@ -1878,35 +1635,15 @@ describe('AutomationService applyPreset after a manual Window drag', () => {
     }) as DOMRect;
 
   beforeEach(() => {
-    window.history.replaceState(null, '', '/');
-    desktop = document.createElement('div');
-    desktop.className = 'desktop-bounds';
-    desktop.getBoundingClientRect = () => rect(0, 0, 1000, 500);
-    document.body.append(desktop);
-    winamp = winampMock();
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: DesktopBounds, useValue: { element: desktop } },
-        {
-          provide: StationLinkService,
-          useValue: { selectedStation: () => undefined },
-        },
-        { provide: WinampService, useValue: winamp },
-        { provide: AmbienceService, useValue: ambienceMock() },
-        { provide: SurferService, useValue: surferMock() },
-      ],
-    });
+    desktop = setupAutomationFixture({
+      desktopRect: desktopRect(),
+      spyConsoleError: true,
+      provideMount: false,
+      weather: null,
+    }).desktop;
   });
 
-  afterEach(() => {
-    TestBed.resetTestingModule();
-    Reflect.deleteProperty(window, 'x86');
-    desktop.remove();
-    window.history.replaceState(null, '', '/');
-    vi.restoreAllMocks();
-  });
+  afterEach(() => cleanupAutomationFixture(desktop));
 
   it('restores preset bounds, order and Active Window after a manual drag', async () => {
     TestBed.inject(AutomationService);
@@ -1947,7 +1684,7 @@ describe('AutomationService applyPreset after a manual Window drag', () => {
       '.window',
     ) as HTMLElement;
     expect(aboutFrameAfterPreset.style.width).toBe('300px');
-    expect(aboutFrameAfterPreset.style.minWidth).toBe('0px');
+    expect(aboutFrameAfterPreset.classList).toContain('explicit-width');
 
     expect(window.x86.listWindows()).toEqual([
       {

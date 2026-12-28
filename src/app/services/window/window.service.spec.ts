@@ -73,6 +73,36 @@ describe('WindowService', () => {
     expect(service.isActive(FeatureId.About)).toBe(true);
   });
 
+  it('opening an already-open Window with bounds merges them before raising it', () => {
+    service.open(optionsFor(FeatureId.About, 'About'), {
+      x: 12,
+      y: 34,
+      w: 320,
+      h: 240,
+    });
+    service.open(optionsFor(FeatureId.Weather, 'Weather'), {
+      x: 40,
+      y: 50,
+      w: 360,
+      h: 480,
+    });
+
+    service.open(optionsFor(FeatureId.About, 'About'), { x: 1, y: 2 });
+
+    expect(service.listWindows()).toEqual([
+      {
+        id: 'weather',
+        active: false,
+        bounds: { x: 40, y: 50, w: 360, h: 480 },
+      },
+      {
+        id: 'about',
+        active: true,
+        bounds: { x: 1, y: 2, w: 320, h: 240 },
+      },
+    ]);
+  });
+
   it('raising through open feeds the recency order, so closing the raised Window activates the survivor', () => {
     service.open(optionsFor(FeatureId.About, 'About'));
     service.open(optionsFor(FeatureId.Weather, 'Weather'));

@@ -5,130 +5,52 @@ import {
   OnDestroy,
   afterNextRender,
 } from '@angular/core';
-import { type Channel } from '../archive/channels';
-import { AmbienceService, INITIAL_AMBIENCE_STATE } from '../ambience/ambience';
-import { INITIAL_SURFER_STATE, SurferService } from '../surfer/surfer.service';
-import {
-  DEFAULT_WEATHER_APP,
-  DEFAULT_WEATHER_LOCATION,
-  WeatherStarService,
-} from '../weather-star/weather-star.service';
+import { AmbienceService } from '../ambience/ambience';
+import { SurferService } from '../surfer/surfer.service';
+import { WeatherStarService } from '../weather-star/weather-star.service';
 import { FeatureRegistry } from '../feature/feature-registry';
-import {
-  externalFeatureId,
-  type Feature,
-  type WindowDescription,
-} from '../feature/feature';
+import { externalFeatureId } from '../feature/feature';
 import { PopUpService } from '../pop-up/pop-up.service';
 import { POP_UP_VIEWS } from '../pop-up/pop-up.shapes';
 import { WindowService } from '../window/window.service';
 import { DesktopBounds } from '../window/desktop-bounds';
-import type { Options } from '../window/window.options';
 import { WinampService } from '../winamp/winamp.service';
 import {
-  defaultWinampWindows,
   validateWinampLayout,
   type WinampLayout,
 } from '../winamp/layout';
 import type {
-  AmbienceStateSnapshot,
   AutomationState,
-  SurferStateSnapshot,
-  WeatherStateSnapshot,
   X86AutomationApi,
   X86CommandDetail,
   X86ErrorDetail,
 } from './automation.types';
-import { WINDOW_BOUNDS_KEYS, type WindowBounds } from '../window/window.bounds';
-import { resolvePreset } from './presets';
-import Stations from '../../data/stations';
+import type { WindowBounds } from '../window/window.bounds';
 import { StationLinkService } from '../station-link/station-link.service';
-import {
-  stationFromPath,
-  stationFromQuery,
-  type StationLinkUrl,
-} from '../station-link/station-link';
+import type { StationLinkUrl } from '../station-link/station-link';
 import { URL_SURFACE } from '../station-link/url-surface';
+import { isRecord } from '../guards';
+import {
+  optionalArgString,
+  requireArgNumber,
+  requireArgString,
+  validateBounds,
+} from './validation';
+import { findFeature, windowFeature, windowOptions } from './features';
+import { applyUrlBootstrap } from './bootstrap';
+import { applyLayoutPreset } from './apply-preset';
+import {
+  ambienceSnapshot,
+  buildAutomationState,
+  defaultAmbienceSnapshot,
+  defaultSurferSnapshot,
+  defaultWeatherSnapshot,
+  surferSnapshot,
+} from './snapshot';
 
 interface QueuedMutation {
   action: string;
   run: () => void;
-}
-
-type WindowFeature = Feature & { window: WindowDescription };
-
-function hasWindow(feature: Feature): feature is WindowFeature {
-  return feature.window !== undefined;
-}
-
-function windowOptions(feature: WindowFeature): Options {
-  return { id: feature.id, title: feature.title, window: feature.window };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function plainChannel(channel: Channel): Channel {
-  return { name: channel.name, collections: [...channel.collections] };
-}
-
-function validateBounds(value: unknown, action: string): WindowBounds {
-  if (!isRecord(value)) {
-    throw new Error(
-      `${action}: bounds must be an object with finite x, y, w, h`,
-    );
-  }
-  const bounds: WindowBounds = {};
-  for (const key of WINDOW_BOUNDS_KEYS) {
-    const field = value[key];
-    if (field === undefined) continue;
-    if (typeof field !== 'number' || !Number.isFinite(field)) {
-      throw new Error(`${action}: bounds.${key} must be a finite number`);
-    }
-    bounds[key] = field;
-  }
-  return bounds;
-}
-
-function requireArgString(
-  args: readonly unknown[],
-  index: number,
-  action: string,
-  label: string,
-): string {
-  const value = args[index];
-  if (typeof value !== 'string') {
-    throw new Error(`${action}: ${label} must be a string`);
-  }
-  return value;
-}
-
-function optionalArgString(
-  args: readonly unknown[],
-  index: number,
-  action: string,
-  label: string,
-): string | undefined {
-  const value = args[index];
-  if (value === undefined) return undefined;
-  if (typeof value !== 'string') {
-    throw new Error(`${action}: ${label} must be a string`);
-  }
-  return value;
-}
-
-function requireArgNumber(
-  args: readonly unknown[],
-  index: number,
-  action: string,
-  label: string,
-): number {
-  const value = args[index];
-  if (typeof value !== 'number') {
-    throw new Error(`${action}: ${label} must be a number`);
-  }
-  return value;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -212,43 +134,19 @@ export class AutomationService implements OnDestroy {
     }
   }
 
-  /**
-   * Runs before queued commands: the initial Station link selection has
-   * already applied during StationLinkService construction; here ?preset runs,
-   * then ?autoplay=1 tunes the resolved Station, and each failure is reported
-   * without blocking startup.
-   */
-  protected applyUrlBootstrap(): void {
-    const search = this.url.search();
-    const pathname = this.url.pathname();
-    const params = new URLSearchParams(search);
-    const preset = params.get('preset');
-    if (preset !== null) {
-      try {
-        this.applyPresetNow(preset);
-      } catch (error) {
-        this.reportError('applyPreset', error);
-      }
-    }
-    if (params.get('autoplay') !== '1') {
-      return;
-    }
-    const station =
-      stationFromPath(pathname, Stations.stations) ??
-      stationFromQuery(search, Stations.stations) ??
-      this.stationLinks.selectedStation();
-    if (!station) {
-      // pi-lens-ignore: no-console-except-error — an autoplay link with no resolved Station warns and no-ops.
-      console.warn(
-        'x86 automation: autoplay=1 requested but no Station was resolved',
-      );
-      return;
-    }
-    try {
-      this.winamp.tuneStation(station.slug);
-    } catch (error) {
-      this.reportError('tuneStation', error);
-    }
+  private initialise(): void {
+    if (this.destroyed || this.ready) return;
+    applyUrlBootstrap({
+      url: this.url,
+      selectedStation: () => this.stationLinks.selectedStation(),
+      tuneStation: (slug) => this.winamp.tuneStation(slug),
+      applyPreset: (name) => this.applyPresetNow(name),
+      reportError: (action, error) => this.reportError(action, error),
+    });
+    this.flushQueue();
+    this.appRef.tick();
+    this.ready = true;
+    window.dispatchEvent(new CustomEvent('x86:ready'));
   }
 
   private buildApi(): X86AutomationApi {
@@ -263,7 +161,7 @@ export class AutomationService implements OnDestroy {
           return bounds === undefined ? [id] : [id, bounds];
         },
         (id: string, bounds?: WindowBounds) => {
-          const feature = this.windowFeature(id, 'open');
+          const feature = windowFeature(this.features, id, 'open');
           this.windows.open(windowOptions(feature), bounds);
         },
       ),
@@ -273,7 +171,7 @@ export class AutomationService implements OnDestroy {
           requireArgString(args, 0, 'close', 'Feature id'),
         ],
         (id) => {
-          const feature = this.windowFeature(id, 'close');
+          const feature = windowFeature(this.features, id, 'close');
           this.windows.close(feature.id);
         },
       ),
@@ -283,7 +181,7 @@ export class AutomationService implements OnDestroy {
           requireArgString(args, 0, 'raise', 'Feature id'),
         ],
         (id) => {
-          const feature = this.windowFeature(id, 'raise');
+          const feature = windowFeature(this.features, id, 'raise');
           this.windows.raise(feature.id);
         },
       ),
@@ -294,7 +192,7 @@ export class AutomationService implements OnDestroy {
           validateBounds(args[1], 'setBounds'),
         ],
         (id, bounds) => {
-          const feature = this.windowFeature(id, 'setBounds');
+          const feature = windowFeature(this.features, id, 'setBounds');
           this.windows.setBounds(feature.id, bounds);
         },
       ),
@@ -307,7 +205,7 @@ export class AutomationService implements OnDestroy {
           requireArgString(args, 0, 'openPopUp', 'Feature id'),
         ],
         (id) => {
-          const feature = this.findFeature(id, 'openPopUp');
+          const feature = findFeature(this.features, id, 'openPopUp');
           if (!POP_UP_VIEWS[feature.id]) {
             throw new Error(
               `Feature "${externalFeatureId(feature.id)}" has no Pop-up view`,
@@ -490,37 +388,12 @@ export class AutomationService implements OnDestroy {
   }
 
   private applyPresetNow(name: string): void {
-    const element = this.desktopBounds.element;
-    if (!element) {
-      throw new Error('applyPreset: Desktop bounds are not published yet');
-    }
-    const rect = element.getBoundingClientRect();
-    const resolved = resolvePreset(name, {
-      width: rect.width,
-      height: rect.height,
+    applyLayoutPreset(name, {
+      desktopBounds: this.desktopBounds,
+      features: this.features,
+      windows: this.windows,
+      winamp: this.winamp,
     });
-    const listed = new Set<string>(resolved.windows.map((window) => window.id));
-    for (const feature of this.features.features) {
-      if (hasWindow(feature) && !listed.has(externalFeatureId(feature.id))) {
-        this.windows.close(feature.id);
-      }
-    }
-    for (const item of resolved.windows) {
-      const feature = this.windowFeature(item.id, 'applyPreset');
-      this.windows.open(windowOptions(feature), item.bounds);
-      this.windows.setBounds(feature.id, item.bounds);
-      this.windows.raise(feature.id);
-    }
-    this.winamp.setWinampLayout(resolved.winamp);
-  }
-
-  private initialise(): void {
-    if (this.destroyed || this.ready) return;
-    this.applyUrlBootstrap();
-    this.flushQueue();
-    this.appRef.tick();
-    this.ready = true;
-    window.dispatchEvent(new CustomEvent('x86:ready'));
   }
 
   private flushQueue(): void {
@@ -546,98 +419,43 @@ export class AutomationService implements OnDestroy {
   }
 
   private getState(): AutomationState {
-    const winamp = this.ready ? this.winamp.getState() : null;
-    return {
-      ready: this.ready,
-      windows: this.ready ? this.windows.listWindows() : [],
-      popUp: this.ready ? this.activePopUpId() : null,
-      radio: winamp
-        ? {
-            playbackState: winamp.playbackState,
-            currentStation: winamp.currentStation,
-            selectedStation: winamp.selectedStation,
-          }
-        : {
-            playbackState: 'none',
-            currentStation: null,
-            selectedStation: null,
-          },
-      winampWindows: winamp ? winamp.winampWindows : defaultWinampWindows(),
+    const ready = this.ready;
+    const winamp = ready ? this.winamp.getState() : null;
+    return buildAutomationState({
+      ready,
+      windows: ready ? this.windows.listWindows() : [],
+      popUp: ready ? this.activePopUpId() : null,
+      winamp,
       ambience: this.ambienceSnapshot(),
       surfer: this.surferSnapshot(),
-      weather: this.weatherSnapshot(),
-    };
+      weather: ready
+        ? {
+            app: this.weatherService.activeAppId(),
+            location: this.weatherService.location(),
+          }
+        : defaultWeatherSnapshot(),
+    });
   }
 
-  private ambienceSnapshot(): AmbienceStateSnapshot {
-    if (!this.ready) {
-      return { ...INITIAL_AMBIENCE_STATE };
-    }
-    const state = this.ambienceService.state();
-    return {
-      sound: state.sound ? { ...state.sound } : null,
-      volume: state.volume,
-      muted: state.muted,
-      playing: state.playing,
-    };
+  private ambienceSnapshot() {
+    return this.ready
+      ? ambienceSnapshot(this.ambienceService.state())
+      : defaultAmbienceSnapshot();
   }
 
-  private surferSnapshot(): SurferStateSnapshot {
-    if (!this.ready) {
-      return {
-        channel: plainChannel(INITIAL_SURFER_STATE.channel),
-        autoSurf: INITIAL_SURFER_STATE.autoSurf,
-        intervalMinutes: INITIAL_SURFER_STATE.intervalMinutes,
-        videoUrl: null,
-      };
-    }
-    return {
-      channel: plainChannel(this.surferService.currentChannel()),
-      autoSurf: this.surferService.autoSurf(),
-      intervalMinutes: this.surferService.intervalMinutes(),
-      videoUrl: this.surferService.videoUrl(),
-    };
-  }
-
-  private weatherSnapshot(): WeatherStateSnapshot {
-    if (!this.ready) {
-      return {
-        app: DEFAULT_WEATHER_APP,
-        location: DEFAULT_WEATHER_LOCATION,
-      };
-    }
-    return {
-      app: this.weatherService.activeAppId(),
-      location: this.weatherService.location(),
-    };
+  private surferSnapshot() {
+    return this.ready
+      ? surferSnapshot(
+          this.surferService.currentChannel(),
+          this.surferService.autoSurf(),
+          this.surferService.intervalMinutes(),
+          this.surferService.videoUrl(),
+        )
+      : defaultSurferSnapshot();
   }
 
   private activePopUpId(): string | null {
     const id = this.popUps.activeId();
     return id === null ? null : externalFeatureId(id);
-  }
-
-  private findFeature(id: unknown, action: string): Feature {
-    if (typeof id !== 'string') {
-      throw new Error(`${action}: Feature id must be a string`);
-    }
-    const name = id.toLowerCase();
-    const feature = this.features.features.find(
-      (candidate) => externalFeatureId(candidate.id) === name,
-    );
-    if (!feature) {
-      throw new Error(`Unknown Feature "${id}"`);
-    }
-    return feature;
-  }
-
-  private windowFeature(id: unknown, action: string): WindowFeature {
-    const feature = this.findFeature(id, action);
-    if (!hasWindow(feature)) {
-      throw new Error(
-        `Feature "${externalFeatureId(feature.id)}" has no Window`,
-      );
-    }
-    return feature;
   }
 }
