@@ -1,5 +1,6 @@
 import {
   Injectable,
+  computed,
   inputBinding,
   outputBinding,
   signal,
@@ -9,8 +10,9 @@ import { MountService, type MountHandle } from '../mount/mount';
 import { WindowComponent } from '../../components/window/window.component';
 import { DesktopBounds } from './desktop-bounds';
 import { Options } from './window.options';
-import { FeatureId } from '../feature/feature';
+import { FeatureId, externalFeatureId } from '../feature/feature';
 import {
+  suppliedBounds,
   type WindowBounds,
   type WindowGeometry,
   type WindowSnapshot,
@@ -25,17 +27,8 @@ interface OpenWindow {
   measuredBounds: WritableSignal<WindowBounds>;
 }
 
-const BOUNDS_KEYS = ['x', 'y', 'w', 'h'] as const;
-
-/** Keeps only the fields a caller actually supplied, so absent fields stay absent. */
-function suppliedBounds(bounds?: WindowBounds): WindowBounds {
-  const result: WindowBounds = {};
-  if (!bounds) return result;
-  for (const key of BOUNDS_KEYS) {
-    if (bounds[key] !== undefined) result[key] = bounds[key];
-  }
-  return result;
-}
+/** Rounding and subpixel layout can differ from an explicit bound by under a pixel. */
+const MEASUREMENT_ROUNDING_TOLERANCE = 1;
 
 /**
  * The Window host. It owns the cascade index, the at-most-one-Window-per-Feature
@@ -45,12 +38,40 @@ function suppliedBounds(bounds?: WindowBounds): WindowBounds {
  *
  * It is also the source of truth for each open Window's geometry: explicit
  * programmatic overrides (seeded by open and written by setBounds and manual
- * drags) layered over measured live geometry (fed back by the Window itself).
+ * drags and resizes) layered over measured live geometry (fed back by the
+ * Window itself).
  */
 @Injectable({ providedIn: 'root' })
 export class WindowService {
-  private readonly windows: OpenWindow[] = [];
-  private readonly stateVersion = signal(0);
+  private readonly openWindows = signal<readonly OpenWindow[]>([]);
+
+  /**
+   * The Active Window, or null when none is open: the last entry in the open
+   * set, derived from the same signal the collection is published through.
+   */
+  readonly activeWindow = computed<WindowSnapshot | null>(() => {
+    const active = this.openWindows().at(-1);
+    if (!active) return null;
+    return {
+      id: externalFeatureId(active.options.id),
+      active: true,
+      bounds: this.effectiveBounds(active),
+    };
+  });
+
+  /** Every open Window, in open-set order, with its lowercase external id and resolved bounds. */
+  readonly state = computed<readonly WindowSnapshot[]>(() => {
+    const active = this.openWindows().at(-1);
+    return this.openWindows().map((open) => ({
+      id: externalFeatureId(open.options.id),
+      active: open === active,
+      bounds: this.effectiveBounds(open),
+    }));
+  });
+
+  private readonly activeFeatureId = computed<FeatureId | null>(
+    () => this.openWindows().at(-1)?.options.id ?? null,
+  );
 
   constructor(
     private readonly mount: MountService,
@@ -59,7 +80,7 @@ export class WindowService {
 
   /** How many Windows are open. The cascade offset depends on this and nothing else. */
   get openCount(): number {
-    return this.windows.length;
+    return this.openWindows().length;
   }
 
   /**
@@ -88,10 +109,7 @@ export class WindowService {
     // the component's own element inside this one, because Angular clears the
     // element it is handed as a host.
     const mountedElement = document.createElement('div');
-    mountedElement.style.setProperty(
-      '--cascade-n',
-      String(this.windows.length),
-    );
+    mountedElement.style.setProperty('--cascade-n', String(this.openCount));
     target.append(mountedElement);
 
     const explicitBounds = signal<WindowBounds>(suppliedBounds(bounds));
@@ -109,10 +127,7 @@ export class WindowService {
       inputBinding('shape', () => options.window.shape),
       inputBinding('height', () => options.window.height),
       inputBinding('content', () => options.window.content),
-      inputBinding('isActive', () => {
-        this.stateVersion();
-        return this.isActive(options.id);
-      }),
+      inputBinding('isActive', () => this.activeFeatureId() === options.id),
       inputBinding('bounds', () => explicitBounds()),
       outputBinding('onActivate', () => this.raise(options.id)),
       outputBinding('onClose', () => this.close(options.id)),
@@ -125,8 +140,7 @@ export class WindowService {
     ]);
     open.handle = handle;
 
-    this.windows.push(open);
-    this.stateVersion.update((version) => version + 1);
+    this.openWindows.update((windows) => [...windows, open]);
   }
 
   /** Sets the open Window's explicit bounds, merging absent fields from its geometry. */
@@ -145,10 +159,9 @@ export class WindowService {
    * active flag, and resolved desktop-relative bounds.
    */
   listWindows(): WindowSnapshot[] {
-    return this.windows.map((open) => ({
-      id: FeatureId[open.options.id].toLowerCase(),
-      active: this.isActive(open.options.id),
-      bounds: this.effectiveBounds(open),
+    return this.state().map((window) => ({
+      ...window,
+      bounds: { ...window.bounds },
     }));
   }
 
@@ -159,13 +172,14 @@ export class WindowService {
    * survivor, and closing the last Window leaves nothing active.
    */
   close(id: FeatureId): void {
-    const index = this.indexOf(id);
+    const windows = this.openWindows();
+    const index = windows.findIndex((open) => open.options.id === id);
     if (index < 0) return;
 
-    const [open] = this.windows.splice(index, 1);
+    const open = windows[index];
+    this.openWindows.set(windows.filter((_, at) => at !== index));
     open.handle.destroy();
     open.mountedElement.remove();
-    this.stateVersion.update((version) => version + 1);
   }
 
   /**
@@ -174,29 +188,27 @@ export class WindowService {
    * already-active Window is the identity.
    */
   raise(id: FeatureId): void {
-    const index = this.indexOf(id);
-    if (index < 0 || index === this.windows.length - 1) return;
+    const windows = this.openWindows();
+    const index = windows.findIndex((open) => open.options.id === id);
+    if (index < 0 || index === windows.length - 1) return;
 
-    const [open] = this.windows.splice(index, 1);
-    this.windows.push(open);
-    this.stateVersion.update((version) => version + 1);
+    const next = [...windows];
+    const [open] = next.splice(index, 1);
+    next.push(open);
+    this.openWindows.set(next);
   }
 
   /** Whether the Window belongs to the last entry, which is the Active Window. */
   isActive(id: FeatureId): boolean {
-    return this.windows.at(-1)?.options.id === id;
+    return this.activeFeatureId() === id;
   }
 
   private find(id: FeatureId): OpenWindow | undefined {
-    return this.windows.find((open) => open.options.id === id);
+    return this.openWindows().find((open) => open.options.id === id);
   }
 
   private isOpen(id: FeatureId): boolean {
-    return this.windows.some((open) => open.options.id === id);
-  }
-
-  private indexOf(id: FeatureId): number {
-    return this.windows.findIndex((open) => open.options.id === id);
+    return this.openWindows().some((open) => open.options.id === id);
   }
 
   private effectiveBounds(open: OpenWindow): WindowGeometry {
@@ -223,17 +235,17 @@ export class WindowService {
       }));
       open.measuredBounds.update((current) => ({
         ...current,
-        x: position.x,
-        y: position.y,
+        ...position,
       }));
     }
   }
 
   /**
-   * The Window's live geometry feeds the measured record. If the listener
-   * manually resizes an explicitly sized Window, the new measured size also
-   * updates that explicit field so later change detection and inspection keep
-   * the listener's size instead of reverting to the old programmatic one.
+   * The Window's live geometry feeds the measured record. A real manual resize
+   * moves an explicitly sized Window past the rounding tolerance, so that new
+   * size commits into the explicit field and survives later change detection.
+   * A difference within a pixel is measurement rounding (or subpixel layout)
+   * and keeps the programmatic explicit bound authoritative.
    */
   private reportMeasured(open: OpenWindow, measured: WindowBounds): void {
     const nextMeasured = suppliedBounds(measured);
@@ -244,11 +256,13 @@ export class WindowService {
     let changed = false;
     for (const key of ['w', 'h'] as const) {
       const value = nextMeasured[key];
+      const current = explicit[key];
       if (
         value !== undefined &&
+        Number.isFinite(value) &&
         value > 0 &&
-        explicit[key] !== undefined &&
-        explicit[key] !== value
+        current !== undefined &&
+        Math.abs(value - current) >= MEASUREMENT_ROUNDING_TOLERANCE
       ) {
         nextExplicit[key] = value;
         changed = true;

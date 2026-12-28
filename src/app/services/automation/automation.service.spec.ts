@@ -459,6 +459,40 @@ describe('AutomationService validation and command bus', () => {
     );
   });
 
+  it('narrows x86:command arguments at the boundary instead of bypassing validation', async () => {
+    await becomeReady();
+    const errors: { action: string; message: string }[] = [];
+    window.addEventListener('x86:error', (event) => {
+      errors.push((event as CustomEvent).detail);
+    });
+
+    expect(() => command('setBounds', ['about', { x: 'bad' }])).not.toThrow();
+    expect(() => command('playRadio', [5])).not.toThrow();
+    expect(() => command('surfer.setInterval', ['5'])).not.toThrow();
+    expect(() => command('weather.setApp', [5])).not.toThrow();
+    expect(() => command('setWinampLayout', ['bogus'])).not.toThrow();
+
+    expect(errors).toEqual([
+      {
+        action: 'setBounds',
+        message: 'setBounds: bounds.x must be a finite number',
+      },
+      {
+        action: 'playRadio',
+        message: 'playRadio: Station slug must be a string',
+      },
+      {
+        action: 'surfer.setInterval',
+        message: 'surfer.setInterval: minutes must be a number',
+      },
+      {
+        action: 'weather.setApp',
+        message: 'weather.setApp: Weather source id must be a string',
+      },
+      { action: 'setWinampLayout', message: 'Unknown Winamp layout "bogus"' },
+    ]);
+  });
+
   it('ticks after each post-ready mutation', async () => {
     await becomeReady();
     const tick = vi.spyOn(appRef, 'tick').mockImplementation(() => {});
@@ -1908,6 +1942,12 @@ describe('AutomationService applyPreset after a manual Window drag', () => {
     ).toBe(true);
 
     window.x86.applyPreset('compact');
+
+    const aboutFrameAfterPreset = desktop.querySelector(
+      '.window',
+    ) as HTMLElement;
+    expect(aboutFrameAfterPreset.style.width).toBe('300px');
+    expect(aboutFrameAfterPreset.style.minWidth).toBe('0px');
 
     expect(window.x86.listWindows()).toEqual([
       {

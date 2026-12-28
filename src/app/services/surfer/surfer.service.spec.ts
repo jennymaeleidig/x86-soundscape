@@ -44,6 +44,13 @@ describe('SurferService', () => {
     expect(service.loading()).toBe(false);
     expect(service.autoSurf()).toBe(false);
     expect(service.intervalMinutes()).toBe(5);
+    expect(service.state()).toEqual({
+      channel: CHANNELS[0],
+      video: null,
+      loading: false,
+      autoSurf: false,
+      intervalMinutes: 5,
+    });
     httpMock.expectNone(() => true);
   });
 
@@ -62,6 +69,8 @@ describe('SurferService', () => {
     expect(service.videoUrl()).toBe(
       'https://archive.org/download/item-1/a.mp4',
     );
+    expect(service.state().video).toBe(service.video());
+    expect(service.state().loading).toBe(false);
   });
 
   it('does not reload when init is called again after the first load', async () => {
@@ -170,6 +179,7 @@ describe('SurferService', () => {
   it('runs the auto-surf timer without a component and advances when it fires', async () => {
     await withFakeTimers(async () => {
       service.toggleAutoSurf();
+      expect(service.state().autoSurf).toBe(true);
       expect(service.autoSurf()).toBe(true);
       expect(service.currentChannel()).toEqual(CHANNELS[0]);
 

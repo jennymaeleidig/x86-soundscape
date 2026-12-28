@@ -1,4 +1,5 @@
 import type { WinampLayout } from '../winamp/layout';
+import type { WindowGeometry } from '../window/window.bounds';
 
 /** The desktop size fractional preset bounds resolve against at apply time. */
 export interface DesktopSize {
@@ -32,7 +33,7 @@ export interface LayoutPreset {
 /** One Window's placement resolved to integer desktop-relative pixels. */
 export interface ResolvedPresetWindow {
   id: PresetWindowId;
-  bounds: { x: number; y: number; w: number; h: number };
+  bounds: WindowGeometry;
 }
 
 export interface ResolvedPreset {

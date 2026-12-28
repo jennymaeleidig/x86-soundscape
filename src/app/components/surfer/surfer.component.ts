@@ -1,8 +1,8 @@
 import {
   Component,
-  inject,
   ChangeDetectionStrategy,
   OnInit,
+  computed,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { NgxMarqueeComponent } from '@omnedia/ngx-marquee';
@@ -12,8 +12,6 @@ import {
 } from '../../services/surfer/surfer.service';
 import { CrtComponent } from '../crt/crt.component';
 
-export type { VideoData } from '../../services/surfer/surfer.service';
-
 @Component({
   selector: 'app-surfer',
   imports: [CommonModule, NgxMarqueeComponent, CrtComponent],
@@ -22,17 +20,19 @@ export type { VideoData } from '../../services/surfer/surfer.service';
   styleUrl: './surfer.component.css',
 })
 export class SurferComponent implements OnInit {
-  private readonly surfer = inject(SurferService);
+  readonly currentChannel = computed(() => this.surfer.state().channel);
 
-  readonly currentChannel = this.surfer.currentChannel;
-
-  readonly video = this.surfer.video;
+  readonly video = computed(() => this.surfer.state().video);
 
   readonly autoSurfIntervals = AUTO_SURF_INTERVALS;
 
-  readonly autoSurf = this.surfer.autoSurf;
+  readonly autoSurf = computed(() => this.surfer.state().autoSurf);
 
-  readonly autoIntervalMinutes = this.surfer.intervalMinutes;
+  readonly autoIntervalMinutes = computed(
+    () => this.surfer.state().intervalMinutes,
+  );
+
+  constructor(private readonly surfer: SurferService) {}
 
   ngOnInit() {
     this.surfer.init();

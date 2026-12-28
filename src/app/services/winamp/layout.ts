@@ -46,3 +46,51 @@ export function defaultWinampWindows(): WinampWindowsState {
 export function isWinampWindowId(value: string): value is WinampWindowId {
   return (WINAMP_WINDOW_IDS as readonly string[]).includes(value);
 }
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isValidPoint(value: unknown): value is WinampPoint {
+  if (!isRecord(value)) return false;
+  const x = value['x'];
+  const y = value['y'];
+  return (
+    typeof x === 'number' &&
+    Number.isFinite(x) &&
+    typeof y === 'number' &&
+    Number.isFinite(y)
+  );
+}
+
+/** Validates an untrusted partial position map, with descriptive errors. */
+export function validateWinampPositionMap(value: unknown): WinampPositionMap {
+  if (!isRecord(value)) {
+    throw new Error(
+      'Winamp positions must be an object mapping window ids to { x, y }',
+    );
+  }
+  const positions: WinampPositionMap = {};
+  for (const [id, raw] of Object.entries(value)) {
+    if (!isWinampWindowId(id)) {
+      throw new Error(`Unknown Webamp window id "${id}"`);
+    }
+    if (!isValidPoint(raw)) {
+      throw new Error(`Winamp window "${id}" must have finite x and y`);
+    }
+    positions[id] = { x: raw.x, y: raw.y };
+  }
+  return positions;
+}
+
+/** Validates a named layout or raw position map, with descriptive errors. */
+export function validateWinampLayout(value: unknown): WinampLayout {
+  if (value === 'top-left' || value === 'center') {
+    return value;
+  }
+  if (isRecord(value)) {
+    return validateWinampPositionMap(value);
+  }
+  const label = typeof value === 'string' ? `"${value}"` : String(value);
+  throw new Error(`Unknown Winamp layout ${label}`);
+}

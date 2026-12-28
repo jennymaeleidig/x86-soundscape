@@ -268,4 +268,35 @@ describe('WindowService', () => {
       h: 0,
     });
   });
+
+  it('publishes open and active Window state as readonly signals', () => {
+    service.open(optionsFor(FeatureId.About, 'About'), { x: 1, y: 2 });
+    service.open(optionsFor(FeatureId.Weather, 'Weather'), { x: 3, y: 4 });
+
+    expect(service.state()).toEqual([
+      {
+        id: 'about',
+        active: false,
+        bounds: { x: 1, y: 2, w: 0, h: 0 },
+      },
+      {
+        id: 'weather',
+        active: true,
+        bounds: { x: 3, y: 4, w: 0, h: 0 },
+      },
+    ]);
+    expect(service.activeWindow()?.id).toBe('weather');
+
+    service.raise(FeatureId.About);
+    expect(service.activeWindow()?.id).toBe('about');
+    expect(service.state().map((window) => [window.id, window.active])).toEqual(
+      [
+        ['weather', false],
+        ['about', true],
+      ],
+    );
+
+    service.close(FeatureId.About);
+    expect(service.activeWindow()?.id).toBe('weather');
+  });
 });

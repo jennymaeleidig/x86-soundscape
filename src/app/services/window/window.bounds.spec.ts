@@ -44,6 +44,20 @@ describe('Window bounds through the mounted Window', () => {
 
   const frame = () => desktop.querySelector('.window') as HTMLElement;
 
+  const stubResizeObserver = () => {
+    let callback: ResizeObserverCallback | undefined;
+    class FakeResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        callback = cb;
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    return () => callback?.([], {} as ResizeObserver);
+  };
+
   beforeEach(() => {
     desktop = document.createElement('div');
     desktop.className = 'desktop-bounds';
@@ -79,16 +93,7 @@ describe('Window bounds through the mounted Window', () => {
   });
 
   it('feeds measured live geometry into listWindows', () => {
-    let callback: ResizeObserverCallback | undefined;
-    class FakeResizeObserver {
-      constructor(cb: ResizeObserverCallback) {
-        callback = cb;
-      }
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    }
-    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    const observe = stubResizeObserver();
 
     service.open(options);
     appRef.tick();
@@ -99,7 +104,7 @@ describe('Window bounds through the mounted Window', () => {
     vi.spyOn(frame(), 'getBoundingClientRect').mockReturnValue(
       rect(60, 70, 300, 200),
     );
-    callback?.([], {} as ResizeObserver);
+    observe();
 
     expect(service.listWindows()).toEqual([
       {
@@ -115,6 +120,93 @@ describe('Window bounds through the mounted Window', () => {
       y: 50,
       w: 420,
       h: 200,
+    });
+  });
+
+  it('keeps fractional explicit bounds authoritative when measurement rounds them', () => {
+    const observe = stubResizeObserver();
+
+    service.open(options, { x: 12.5, y: 20.25, w: 320.5, h: 240.25 });
+    appRef.tick();
+
+    expect(frame().style.left).toBe('12.5px');
+    expect(frame().style.top).toBe('20.25px');
+    expect(frame().style.width).toBe('320.5px');
+    expect(frame().style.height).toBe('240.25px');
+
+    vi.spyOn(desktop, 'getBoundingClientRect').mockReturnValue(
+      rect(10, 20, 1000, 800),
+    );
+    vi.spyOn(frame(), 'getBoundingClientRect').mockReturnValue(
+      rect(22.5, 40.25, 321, 240),
+    );
+    observe();
+
+    expect(service.listWindows()[0].bounds).toEqual({
+      x: 12.5,
+      y: 20.25,
+      w: 320.5,
+      h: 240.25,
+    });
+  });
+
+  it('renders an explicit width below system.css min-width and keeps listWindows authoritative', () => {
+    const observe = stubResizeObserver();
+
+    service.open(options, { w: 300, h: 200 });
+    appRef.tick();
+
+    expect(frame().style.width).toBe('300px');
+    expect(frame().style.minWidth).toBe('0px');
+
+    vi.spyOn(desktop, 'getBoundingClientRect').mockReturnValue(
+      rect(0, 0, 1000, 500),
+    );
+    vi.spyOn(frame(), 'getBoundingClientRect').mockReturnValue(
+      rect(0, 0, 300, 200),
+    );
+    observe();
+
+    expect(service.listWindows()[0].bounds).toEqual({
+      x: 0,
+      y: 0,
+      w: 300,
+      h: 200,
+    });
+  });
+
+  it('commits a manual resize beyond the rounding tolerance and keeps it through later change detection', () => {
+    const observe = stubResizeObserver();
+
+    service.open(options, { x: 10, y: 20, w: 320, h: 200 });
+    appRef.tick();
+
+    vi.spyOn(desktop, 'getBoundingClientRect').mockReturnValue(
+      rect(0, 0, 1000, 800),
+    );
+    vi.spyOn(frame(), 'getBoundingClientRect').mockReturnValue(
+      rect(10, 20, 420, 310),
+    );
+    observe();
+    appRef.tick();
+
+    expect(service.listWindows()[0].bounds).toEqual({
+      x: 10,
+      y: 20,
+      w: 420,
+      h: 310,
+    });
+    expect(frame().style.width).toBe('420px');
+    expect(frame().style.height).toBe('310px');
+
+    service.setBounds(FeatureId.About, { x: 30 });
+    appRef.tick();
+
+    expect(service.listWindows()[0].bounds).toEqual({
+      x: 30,
+      y: 20,
+      w: 420,
+      h: 310,
     });
   });
 

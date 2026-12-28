@@ -41,11 +41,38 @@ export interface GroupSize {
   height: number;
 }
 
+/** One positioned rectangle in the engine's pixel coordinates. */
+export interface BoxBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** The smallest axis-aligned rectangle containing every supplied rectangle. */
+export interface BoundsUnion extends BoxBounds {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** A closed window's neutral box, as the engine's window map expects it. */
+export function emptyWindowBox(): WindowBox {
+  return {
+    open: false,
+    shade: false,
+    canDouble: false,
+    size: [0, 0],
+    position: { x: 0, y: 0 },
+  };
+}
+
 /** A window's rendered size, from the store's size increments and flags. */
 export function windowPixelSize(
   window: WindowBox,
   doubled: boolean,
-): { width: number; height: number } {
+): GroupSize {
   const multiplier = doubled && window.canDouble ? 2 : 1;
   const height = window.shade
     ? SHADE_HEIGHT
@@ -53,6 +80,33 @@ export function windowPixelSize(
   return {
     width: (BASE_WIDTH + window.size[0] * SEGMENT_WIDTH) * multiplier,
     height: height * multiplier,
+  };
+}
+
+/** The smallest rectangle containing every supplied box, or null for none. */
+export function unionBounds(boxes: readonly BoxBounds[]): BoundsUnion | null {
+  if (boxes.length === 0) {
+    return null;
+  }
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (const box of boxes) {
+    left = Math.min(left, box.x);
+    top = Math.min(top, box.y);
+    right = Math.max(right, box.x + box.width);
+    bottom = Math.max(bottom, box.y + box.height);
+  }
+  return {
+    left,
+    top,
+    right,
+    bottom,
+    x: left,
+    y: top,
+    width: right - left,
+    height: bottom - top,
   };
 }
 
@@ -65,22 +119,19 @@ export function groupSize(
   windows: WindowBoxes,
   doubled = false,
 ): GroupSize | null {
-  const open = Object.values(windows).filter((window) => window.open);
-  if (open.length === 0) {
-    return null;
-  }
-  let left = Infinity;
-  let top = Infinity;
-  let right = -Infinity;
-  let bottom = -Infinity;
-  for (const window of open) {
-    const { width, height } = windowPixelSize(window, doubled);
-    left = Math.min(left, window.position.x);
-    top = Math.min(top, window.position.y);
-    right = Math.max(right, window.position.x + width);
-    bottom = Math.max(bottom, window.position.y + height);
-  }
-  return { width: right - left, height: bottom - top };
+  const open = Object.values(windows)
+    .filter((window) => window.open)
+    .map((window) => {
+      const { width, height } = windowPixelSize(window, doubled);
+      return {
+        x: window.position.x,
+        y: window.position.y,
+        width,
+        height,
+      };
+    });
+  const union = unionBounds(open);
+  return union ? { width: union.width, height: union.height } : null;
 }
 
 /**

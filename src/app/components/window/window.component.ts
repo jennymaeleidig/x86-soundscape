@@ -65,7 +65,12 @@ export class WindowComponent implements AfterViewInit, OnDestroy {
     const styles: Record<string, string> = {};
     if (bounds.x !== undefined) styles['left'] = `${bounds.x}px`;
     if (bounds.y !== undefined) styles['top'] = `${bounds.y}px`;
-    if (bounds.w !== undefined) styles['width'] = `${bounds.w}px`;
+    if (bounds.w !== undefined) {
+      styles['width'] = `${bounds.w}px`;
+      // system.css gives .window min-width: 320px. That must not clamp an
+      // explicit programmatic width (a preset may resolve narrower).
+      styles['min-width'] = '0';
+    }
     if (bounds.h !== undefined) {
       styles['height'] = `${bounds.h}px`;
     } else if (this.shape() === 'text' && this.height() !== undefined) {

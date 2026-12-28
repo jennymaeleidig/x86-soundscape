@@ -1,4 +1,4 @@
-import { Injectable, OnDestroy, computed, inject, signal } from '@angular/core';
+import { Injectable, OnDestroy, computed, signal } from '@angular/core';
 import { type Subscription, retry } from 'rxjs';
 import { ArchiveService, type Video } from '../archive/archive.service';
 import { CHANNELS, type Channel } from '../archive/channels';
@@ -16,7 +16,7 @@ const DEFAULT_AUTO_SURF_INTERVAL: AutoSurfInterval = 5;
 const isAutoSurfInterval = (value: number): value is AutoSurfInterval =>
   AUTO_SURF_INTERVALS.some((preset) => preset === value);
 
-interface SurferState {
+export interface SurferState {
   channel: Channel;
   video: VideoData | null;
   loading: boolean;
@@ -24,39 +24,46 @@ interface SurferState {
   intervalMinutes: AutoSurfInterval;
 }
 
+export const INITIAL_SURFER_STATE: Readonly<SurferState> = {
+  channel: CHANNELS[0],
+  video: null,
+  loading: false,
+  autoSurf: false,
+  intervalMinutes: DEFAULT_AUTO_SURF_INTERVAL,
+};
+
 @Injectable({
   providedIn: 'root',
 })
 export class SurferService implements OnDestroy {
   private readonly stateSignal = signal<SurferState>({
-    channel: CHANNELS[0],
-    video: null,
-    loading: false,
-    autoSurf: false,
-    intervalMinutes: DEFAULT_AUTO_SURF_INTERVAL,
+    ...INITIAL_SURFER_STATE,
   });
+
+  /** The Surfer's one published state: every slice below derives from it. */
+  readonly state = this.stateSignal.asReadonly();
 
   // The Surfer holds the Channel itself — no index beside it — so the label
   // it prints is the Channel it is showing and cannot go stale.
-  readonly currentChannel = computed(() => this.stateSignal().channel);
+  readonly currentChannel = computed(() => this.state().channel);
 
-  readonly video = computed(() => this.stateSignal().video);
+  readonly video = computed(() => this.state().video);
 
   readonly videoUrl = computed(() => this.video()?.url ?? null);
 
-  readonly loading = computed(() => this.stateSignal().loading);
+  readonly loading = computed(() => this.state().loading);
 
-  readonly autoSurf = computed(() => this.stateSignal().autoSurf);
+  readonly autoSurf = computed(() => this.state().autoSurf);
 
-  readonly intervalMinutes = computed(() => this.stateSignal().intervalMinutes);
-
-  private readonly archive = inject(ArchiveService);
+  readonly intervalMinutes = computed(() => this.state().intervalMinutes);
 
   private fetchSubscription: Subscription | undefined;
 
   private autoSurfTimer: ReturnType<typeof setTimeout> | undefined;
 
   private started = false;
+
+  constructor(private readonly archive: ArchiveService) {}
 
   /**
    * The Surfer Window's init hook: the first Window open starts the lazy

@@ -28,6 +28,13 @@ function stationPath(station: Station): string {
   return `${STATION_PREFIX}${station.slug}`;
 }
 
+function stationBySlug(
+  slug: string,
+  stations: readonly Station[],
+): Station | undefined {
+  return stations.find((station) => station.slug === slug);
+}
+
 /** Resolves the Station named by a `/station/<slug>` pathname, ignoring query and hash. */
 export function stationFromPath(
   pathname: string,
@@ -37,7 +44,7 @@ export function stationFromPath(
     return undefined;
   }
   const slug = pathname.slice(STATION_PREFIX.length);
-  return stations.find((station) => station.slug === slug);
+  return stationBySlug(slug, stations);
 }
 
 /** Resolves the Station named by a `?station=<slug>` query parameter. */
@@ -49,7 +56,7 @@ export function stationFromQuery(
   if (slug === null) {
     return undefined;
   }
-  return stations.find((station) => station.slug === slug);
+  return stationBySlug(slug, stations);
 }
 
 /**
@@ -62,8 +69,7 @@ export function resolveStationLink(
   stations: readonly Station[],
 ): Station | undefined {
   return (
-    stationFromPath(pathname, stations) ??
-    stationFromQuery(search, stations)
+    stationFromPath(pathname, stations) ?? stationFromQuery(search, stations)
   );
 }
 
@@ -99,11 +105,7 @@ export function wireStationLink(
   };
 
   const applyUrl = (): void => {
-    const station = resolveStationLink(
-      url.pathname(),
-      url.search(),
-      stations,
-    );
+    const station = resolveStationLink(url.pathname(), url.search(), stations);
     if (station) {
       applyingFromUrl = true;
       try {

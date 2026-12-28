@@ -5,13 +5,23 @@ import { StationLinkService } from '../station-link/station-link.service';
 import { MEDIA_SESSION, wireMediaSession } from './media-session';
 import { playbackState$, toState } from './playback-state';
 import type { PlaybackState } from './playback-state';
-import { groupSize$, windowPixelSize } from './group-size';
-import type { WindowBox } from './group-size';
+import {
+  emptyWindowBox,
+  groupSize$,
+  unionBounds,
+  windowPixelSize,
+} from './group-size';
+import type { GroupSize, WindowBox } from './group-size';
 import { wireTuneGate } from './tune-gate';
 import type { MediaSessionSurface } from './media-session';
 import { WEBAMP_ENGINE } from './engine';
 import type { Engine } from './engine';
-import { WINAMP_WINDOW_IDS, isWinampWindowId } from './layout';
+import {
+  WINAMP_WINDOW_IDS,
+  defaultWinampWindows,
+  validateWinampLayout,
+  validateWinampPositionMap,
+} from './layout';
 import type {
   WinampLayout,
   WinampPoint,
@@ -35,36 +45,6 @@ function plainStation(station: Station | undefined): Station | null {
     ...station,
     ...(station.metaData ? { metaData: { ...station.metaData } } : {}),
   };
-}
-
-function validatePositions(value: unknown): WinampPositionMap {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new Error(
-      'Winamp positions must be an object mapping window ids to { x, y }',
-    );
-  }
-  const positions: WinampPositionMap = {};
-  for (const [id, raw] of Object.entries(value as Record<string, unknown>)) {
-    if (!isWinampWindowId(id)) {
-      throw new Error(`Unknown Webamp window id "${id}"`);
-    }
-    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-      throw new Error(`Winamp window "${id}" must have finite x and y`);
-    }
-    const record = raw as Record<string, unknown>;
-    const x = record['x'];
-    const y = record['y'];
-    if (
-      typeof x !== 'number' ||
-      !Number.isFinite(x) ||
-      typeof y !== 'number' ||
-      !Number.isFinite(y)
-    ) {
-      throw new Error(`Winamp window "${id}" must have finite x and y`);
-    }
-    positions[id] = { x, y };
-  }
-  return positions;
 }
 
 @Injectable({
@@ -92,8 +72,8 @@ export class WinampService implements OnDestroy {
    * the clamp's arithmetic needs to write a legal coordinate.
    */
   readonly groupSize$ = groupSize$({
-    windows: () => this.webamp.store.getState().windows.genWindows,
-    doubled: () => this.webamp.store.getState().display.doubled,
+    windows: () => this.storeWindows(),
+    doubled: () => this.storeDoubled(),
     subscribe: (onChange) => this.webamp.store.subscribe(onChange),
   });
 
@@ -201,8 +181,8 @@ export class WinampService implements OnDestroy {
   /**
    * The transport commands are guarded, not sent: each reads the engine's
    * status and decides, so neither the Menu nor any other surface has to.
-   * The engine's own `play` restarts a running track and its `pause`
-   * toggles, and both live behind that read — `next()` and `prev()` stay
+   * The engine's own `play` restarts a running track and its `pause` toggles,
+   * and both live behind that read — `next()` and `prev()` stay
    * pass-through, the engine auto-playing a track it tunes.
    *
    * Unlike the Play Radio Action's unguarded Gesture, this Play keeps a
@@ -305,13 +285,7 @@ export class WinampService implements OnDestroy {
    * stay unchanged.
    */
   setWindowPositions(positions: WinampPositionMap): void {
-    const validated = validatePositions(positions);
-    if (Object.keys(validated).length === 0) return;
-    this.webamp.store.dispatch({
-      type: 'UPDATE_WINDOW_POSITIONS',
-      positions: validated,
-      absolute: true,
-    });
+    this.dispatchPositions(validateWinampPositionMap(positions));
   }
 
   /**
@@ -319,68 +293,61 @@ export class WinampService implements OnDestroy {
    * applies a raw partial position map. Only positions change.
    */
   setWinampLayout(layout: WinampLayout): void {
-    if (layout === 'top-left') {
-      this.setWindowPositions(this.stackedPositions());
+    const validated = validateWinampLayout(layout);
+    if (validated === 'top-left') {
+      this.dispatchPositions(this.stackedPositions());
       return;
     }
-    if (layout === 'center') {
-      this.setWindowPositions(this.centredPositions());
+    if (validated === 'center') {
+      this.dispatchPositions(this.centredPositions());
       return;
     }
-    if (
-      typeof layout === 'object' &&
-      layout !== null &&
-      !Array.isArray(layout)
-    ) {
-      this.setWindowPositions(layout);
-      return;
-    }
-    const label = typeof layout === 'string' ? `"${layout}"` : String(layout);
-    throw new Error(`Unknown Winamp layout ${label}`);
+    this.dispatchPositions(validated);
+  }
+
+  private dispatchPositions(positions: WinampPositionMap): void {
+    if (Object.keys(positions).length === 0) return;
+    this.webamp.store.dispatch({
+      type: 'UPDATE_WINDOW_POSITIONS',
+      positions,
+      absolute: true,
+    });
+  }
+
+  /** The engine's window map, read through one adapter so store walks stay named. */
+  private storeWindows() {
+    return this.webamp.store.getState().windows.genWindows;
+  }
+
+  /** Whether the engine is in double-size mode. */
+  private storeDoubled(): boolean {
+    return this.webamp.store.getState().display.doubled;
   }
 
   private winampWindows(): WinampWindowsState {
-    const windows = this.webamp.store.getState().windows.genWindows;
-    const state = {} as WinampWindowsState;
+    const windows = this.storeWindows();
+    const state = defaultWinampWindows();
     for (const id of WINAMP_WINDOW_IDS) {
       const window = windows[id];
-      state[id] = window
-        ? {
-            open: window.open,
-            position: { x: window.position.x, y: window.position.y },
-            size: [window.size[0], window.size[1]],
-            shade: window.shade === true,
-          }
-        : {
-            open: false,
-            position: { x: 0, y: 0 },
-            size: [0, 0],
-            shade: false,
-          };
+      if (window) {
+        state[id] = {
+          open: window.open,
+          position: { x: window.position.x, y: window.position.y },
+          size: [window.size[0], window.size[1]],
+          shade: window.shade === true,
+        };
+      }
     }
     return state;
   }
 
-  private windowSizes(): Record<
-    WinampWindowId,
-    { width: number; height: number }
-  > {
-    const state = this.webamp.store.getState();
-    const windows = state.windows.genWindows;
-    const doubled = state.display.doubled;
-    const sizes = {} as Record<
-      WinampWindowId,
-      { width: number; height: number }
-    >;
+  private windowSizes(): Record<WinampWindowId, GroupSize> {
+    const windows = this.storeWindows();
+    const doubled = this.storeDoubled();
+    const sizes = {} as Record<WinampWindowId, GroupSize>;
     for (const id of WINAMP_WINDOW_IDS) {
       const stored = windows[id];
-      const box: WindowBox = stored ?? {
-        open: false,
-        shade: false,
-        canDouble: false,
-        size: [0, 0],
-        position: { x: 0, y: 0 },
-      };
+      const box: WindowBox = stored ?? emptyWindowBox();
       sizes[id] = windowPixelSize(box, doubled);
     }
     return sizes;
@@ -409,20 +376,19 @@ export class WinampService implements OnDestroy {
     }
     const sizes = this.windowSizes();
     const stack = this.stackedPositions();
-    let left = Infinity;
-    let top = Infinity;
-    let right = -Infinity;
-    let bottom = -Infinity;
-    for (const id of WINAMP_WINDOW_IDS) {
-      const position = stack[id];
-      const size = sizes[id];
-      left = Math.min(left, position.x);
-      top = Math.min(top, position.y);
-      right = Math.max(right, position.x + size.width);
-      bottom = Math.max(bottom, position.y + size.height);
+    const union = unionBounds(
+      WINAMP_WINDOW_IDS.map((id) => ({
+        x: stack[id].x,
+        y: stack[id].y,
+        width: sizes[id].width,
+        height: sizes[id].height,
+      })),
+    );
+    if (!union) {
+      throw new Error('Winamp layout has no windows to centre');
     }
-    const offsetX = Math.ceil((rect.width - (right - left)) / 2 - left);
-    const offsetY = Math.ceil((rect.height - (bottom - top)) / 2 - top);
+    const offsetX = Math.ceil((rect.width - union.width) / 2 - union.left);
+    const offsetY = Math.ceil((rect.height - union.height) / 2 - union.top);
     const centred = {} as Record<WinampWindowId, WinampPoint>;
     for (const id of WINAMP_WINDOW_IDS) {
       centred[id] = {

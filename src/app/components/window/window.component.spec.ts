@@ -116,6 +116,21 @@ describe('WindowComponent', () => {
     expect(styles.height).toBe('240px');
   });
 
+  it('disables the library min-width for explicit widths and keeps fractional pixels', () => {
+    show('About', 'text', '50%', false, { w: 300 });
+    const styles = frame().nativeElement.style;
+    expect(styles.width).toBe('300px');
+    expect(styles.minWidth).toBe('0px');
+
+    show('About', 'text', '50%', false, { w: 300.5 });
+    expect(styles.width).toBe('300.5px');
+    expect(styles.minWidth).toBe('0px');
+
+    show('About', 'text', '50%', false, { h: 200 });
+    expect(styles.width).toBe('');
+    expect(styles.minWidth).toBe('');
+  });
+
   it('keeps a manually resized size through later change detection', () => {
     show('About', 'text', '50%');
     const styles = frame().nativeElement.style;
