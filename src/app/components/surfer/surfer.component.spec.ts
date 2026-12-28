@@ -34,7 +34,7 @@ describe('SurferComponent', () => {
     fixture.nativeElement.querySelector(
       'button.auto-surf-toggle',
     ) as HTMLButtonElement | null;
-  const autoInterval = () =>
+  const intervalSelect = () =>
     fixture.nativeElement.querySelector(
       'select.auto-surf-interval',
     ) as HTMLSelectElement | null;
@@ -43,18 +43,40 @@ describe('SurferComponent', () => {
       '#surf-button-container button',
     ) as HTMLButtonElement;
 
+  const loadInitialVideo = async () => {
+    fixture.detectChanges();
+    flushOneVideo(httpMock);
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+
+  const chooseInterval = (minutes: string) => {
+    const select = intervalSelect()!;
+    select.value = minutes;
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+  };
+
+  const flushScheduledVideo = async () => {
+    fixture.detectChanges();
+    await drainMicrotasks();
+    flushOneVideo(httpMock);
+    await drainMicrotasks();
+    fixture.detectChanges();
+  };
+
   it('keeps auto controls visible but disabled while loading, then enables them with defaults after a video loads', async () => {
     fixture.detectChanges();
 
     expect(autoToggle()).not.toBeNull();
-    expect(autoInterval()).not.toBeNull();
+    expect(intervalSelect()).not.toBeNull();
     expect(surfButton().disabled).toBe(true);
     expect(autoToggle()!.disabled).toBe(true);
-    expect(autoInterval()!.disabled).toBe(true);
+    expect(intervalSelect()!.disabled).toBe(true);
     expect(autoToggle()!.getAttribute('aria-pressed')).toBe('false');
-    expect(autoInterval()!.value).toBe('5');
+    expect(intervalSelect()!.value).toBe('5');
     expect(
-      [...autoInterval()!.options].map((o) => o.textContent?.trim()),
+      [...intervalSelect()!.options].map((o) => o.textContent?.trim()),
     ).toEqual(['1 min', '5 min', '10 min', '15 min', '30 min']);
 
     flushOneVideo(httpMock);
@@ -63,14 +85,11 @@ describe('SurferComponent', () => {
 
     expect(surfButton().disabled).toBe(false);
     expect(autoToggle()!.disabled).toBe(false);
-    expect(autoInterval()!.disabled).toBe(false);
+    expect(intervalSelect()!.disabled).toBe(false);
   });
 
   it('turns auto surf on without an immediate surf and advances after the selected interval', async () => {
-    fixture.detectChanges();
-    flushOneVideo(httpMock);
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await loadInitialVideo();
 
     await withFakeTimers(async () => {
       autoToggle()!.click();
@@ -83,55 +102,38 @@ describe('SurferComponent', () => {
       httpMock.expectNone((r) => r.url === SEARCH_URL);
 
       vi.advanceTimersByTime(1);
-      fixture.detectChanges();
-      await drainMicrotasks();
-      flushOneVideo(httpMock);
-      await drainMicrotasks();
-      fixture.detectChanges();
+      await flushScheduledVideo();
 
       expect(component.currentChannel().name).toBe('VHS Vault');
       expect(autoToggle()!.getAttribute('aria-pressed')).toBe('true');
       expect(autoToggle()!.disabled).toBe(false);
-      expect(autoInterval()!.disabled).toBe(false);
+      expect(intervalSelect()!.disabled).toBe(false);
     });
   });
 
   it('restarts the countdown when the interval changes while auto surf is on', async () => {
-    fixture.detectChanges();
-    flushOneVideo(httpMock);
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await loadInitialVideo();
 
     await withFakeTimers(async () => {
       autoToggle()!.click();
       fixture.detectChanges();
       vi.advanceTimersByTime(4 * 60_000);
 
-      const select = autoInterval()!;
-      select.value = '15';
-      select.dispatchEvent(new Event('change'));
-      fixture.detectChanges();
+      chooseInterval('15');
 
       vi.advanceTimersByTime(10 * 60_000);
       await drainMicrotasks();
       httpMock.expectNone((r) => r.url === SEARCH_URL);
 
       vi.advanceTimersByTime(5 * 60_000);
-      fixture.detectChanges();
-      await drainMicrotasks();
-      flushOneVideo(httpMock);
-      await drainMicrotasks();
-      fixture.detectChanges();
+      await flushScheduledVideo();
 
       expect(component.currentChannel().name).toBe('VHS Vault');
     });
   });
 
   it('resets the countdown on manual Surf! and stops auto surf when toggled off', async () => {
-    fixture.detectChanges();
-    flushOneVideo(httpMock);
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await loadInitialVideo();
 
     await withFakeTimers(async () => {
       autoToggle()!.click();
@@ -139,11 +141,7 @@ describe('SurferComponent', () => {
       vi.advanceTimersByTime(4 * 60_000);
 
       surfButton().click();
-      fixture.detectChanges();
-      await drainMicrotasks();
-      flushOneVideo(httpMock);
-      await drainMicrotasks();
-      fixture.detectChanges();
+      await flushScheduledVideo();
       expect(component.currentChannel().name).toBe('VHS Vault');
 
       vi.advanceTimersByTime(4 * 60_000);
@@ -151,11 +149,7 @@ describe('SurferComponent', () => {
       httpMock.expectNone((r) => r.url === SEARCH_URL);
 
       vi.advanceTimersByTime(1 * 60_000);
-      fixture.detectChanges();
-      await drainMicrotasks();
-      flushOneVideo(httpMock);
-      await drainMicrotasks();
-      fixture.detectChanges();
+      await flushScheduledVideo();
       expect(component.currentChannel().name).toBe('Anime All Access');
 
       autoToggle()!.click();
@@ -169,10 +163,7 @@ describe('SurferComponent', () => {
   });
 
   it('still advances on the next tick when a video fetch is pending', async () => {
-    fixture.detectChanges();
-    flushOneVideo(httpMock);
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await loadInitialVideo();
 
     await withFakeTimers(async () => {
       autoToggle()!.click();
@@ -205,10 +196,7 @@ describe('SurferComponent', () => {
   });
 
   it('clears a pending auto surf when the Visualizer is destroyed', async () => {
-    fixture.detectChanges();
-    flushOneVideo(httpMock);
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await loadInitialVideo();
 
     await withFakeTimers(async () => {
       autoToggle()!.click();
@@ -222,16 +210,10 @@ describe('SurferComponent', () => {
   });
 
   it('uses an interval chosen before auto surf is turned on', async () => {
-    fixture.detectChanges();
-    flushOneVideo(httpMock);
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await loadInitialVideo();
 
     await withFakeTimers(async () => {
-      const select = autoInterval()!;
-      select.value = '1';
-      select.dispatchEvent(new Event('change'));
-      fixture.detectChanges();
+      chooseInterval('1');
 
       autoToggle()!.click();
       fixture.detectChanges();
@@ -240,11 +222,24 @@ describe('SurferComponent', () => {
       httpMock.expectNone((r) => r.url === SEARCH_URL);
 
       vi.advanceTimersByTime(1);
+      await flushScheduledVideo();
+      expect(component.currentChannel().name).toBe('VHS Vault');
+    });
+  });
+
+  it('keeps only one timer across repeated toggles', async () => {
+    await loadInitialVideo();
+
+    await withFakeTimers(async () => {
+      autoToggle()!.click();
       fixture.detectChanges();
-      await drainMicrotasks();
-      flushOneVideo(httpMock);
-      await drainMicrotasks();
+      autoToggle()!.click();
       fixture.detectChanges();
+      autoToggle()!.click();
+      fixture.detectChanges();
+
+      vi.advanceTimersByTime(5 * 60_000);
+      await flushScheduledVideo();
       expect(component.currentChannel().name).toBe('VHS Vault');
     });
   });
@@ -252,18 +247,18 @@ describe('SurferComponent', () => {
   it('walks the Surfer cycle in list order, wraps, and shows the held Channel name', async () => {
     // The template's async pipe sits inside the marquee's ng-template, which
     // jsdom never renders — subscribe to the stream the way the template does.
-    const settle = (video$: Observable<VideoData> | null) =>
-      video$ ? firstValueFrom(video$) : Promise.resolve(null);
+    const settle = (video: Observable<VideoData> | null) =>
+      video ? firstValueFrom(video) : Promise.resolve(null);
 
     component.ngOnInit();
-    const playing = settle(component.video$());
+    const playing = settle(component.video());
     flushOneVideo(httpMock);
     await playing;
 
     const names = [component.currentChannel().name];
     for (let step = 0; step < 5; step++) {
       component.changeChannel();
-      const next = settle(component.video$());
+      const next = settle(component.video());
       flushOneVideo(httpMock);
       await next;
       names.push(component.currentChannel().name);

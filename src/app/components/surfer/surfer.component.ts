@@ -20,11 +20,14 @@ import { CrtComponent } from '../crt/crt.component';
 export type VideoData = Video;
 
 /** Preset auto-surf cadences, in minutes. */
-export const AUTO_SURF_INTERVALS = [1, 5, 10, 15, 30] as const;
+const AUTO_SURF_INTERVALS = [1, 5, 10, 15, 30] as const;
 
-export type AutoSurfInterval = (typeof AUTO_SURF_INTERVALS)[number];
+type AutoSurfInterval = (typeof AUTO_SURF_INTERVALS)[number];
 
-export const DEFAULT_AUTO_SURF_INTERVAL: AutoSurfInterval = 5;
+const DEFAULT_AUTO_SURF_INTERVAL: AutoSurfInterval = 5;
+
+const isAutoSurfInterval = (value: number): value is AutoSurfInterval =>
+  AUTO_SURF_INTERVALS.some((preset) => preset === value);
 
 @Component({
   selector: 'app-surfer',
@@ -38,21 +41,23 @@ export class SurferComponent implements OnInit, OnDestroy {
   // it prints is the Channel it is showing and cannot go stale.
   readonly currentChannel = signal<Channel>(CHANNELS[0]);
 
-  // Define an Observable property for the video data
-  readonly video$ = signal<Observable<VideoData> | null>(null);
+  // The current video source; replacing it starts the next archive fetch.
+  readonly video = signal<Observable<VideoData> | null>(null);
 
   readonly autoSurfIntervals = AUTO_SURF_INTERVALS;
 
   readonly autoSurf = signal(false);
 
-  readonly autoInterval = signal<AutoSurfInterval>(DEFAULT_AUTO_SURF_INTERVAL);
+  readonly autoIntervalMinutes = signal<AutoSurfInterval>(
+    DEFAULT_AUTO_SURF_INTERVAL,
+  );
 
   private readonly archive = inject(ArchiveService);
 
   private autoSurfTimer: ReturnType<typeof setTimeout> | undefined;
 
   ngOnInit() {
-    this.video$.set(this.fetchVideo());
+    this.video.set(this.fetchVideo());
   }
 
   ngOnDestroy() {
@@ -62,22 +67,24 @@ export class SurferComponent implements OnInit, OnDestroy {
   changeChannel() {
     const next = CHANNELS.indexOf(this.currentChannel()) + 1;
     this.currentChannel.set(CHANNELS[next % CHANNELS.length]);
-    this.video$.set(this.fetchVideo());
-    if (this.autoSurf()) this.scheduleAutoSurf();
+    this.video.set(this.fetchVideo());
+    this.syncAutoSurfTimer();
   }
 
   toggleAutoSurf() {
-    const next = !this.autoSurf();
-    this.autoSurf.set(next);
-    if (next) this.scheduleAutoSurf();
-    else this.clearAutoSurfTimer();
+    this.autoSurf.update((enabled) => !enabled);
+    this.syncAutoSurfTimer();
   }
 
   setAutoSurfInterval(event: Event) {
-    const minutes = Number((event.target as HTMLSelectElement).value);
-    if (!AUTO_SURF_INTERVALS.includes(minutes as AutoSurfInterval)) return;
-    this.autoInterval.set(minutes as AutoSurfInterval);
-    if (this.autoSurf()) this.scheduleAutoSurf();
+    const target = event.target;
+    if (!(target instanceof HTMLSelectElement)) return;
+
+    const minutes = Number(target.value);
+    if (!isAutoSurfInterval(minutes)) return;
+
+    this.autoIntervalMinutes.set(minutes);
+    this.syncAutoSurfTimer();
   }
 
   getTooltip(title: string, uploader: string): string {
@@ -91,13 +98,21 @@ export class SurferComponent implements OnInit, OnDestroy {
     return this.archive.randomVideo(this.currentChannel()).pipe(retry(5));
   }
 
+  private syncAutoSurfTimer() {
+    if (!this.autoSurf()) {
+      this.clearAutoSurfTimer();
+      return;
+    }
+    this.scheduleAutoSurf();
+  }
+
   private scheduleAutoSurf() {
     this.clearAutoSurfTimer();
     this.autoSurfTimer = setTimeout(() => {
       this.autoSurfTimer = undefined;
       if (!this.autoSurf()) return;
       this.changeChannel();
-    }, this.autoInterval() * 60_000);
+    }, this.autoIntervalMinutes() * 60_000);
   }
 
   private clearAutoSurfTimer() {
