@@ -194,6 +194,28 @@ describe('NowPlayingService', () => {
     });
   });
 
+  it('suspending exactly when an entry becomes due publishes that entry before holding', async () => {
+    await withFakeTimers(async () => {
+      const station = plainStation();
+      const seen = await readings();
+      transport.queue(icyPayload('One - Track'), icyPayload('Two - Track'));
+      service.tune(station);
+      await drainMicrotasks(); // One@0
+
+      vi.advanceTimersByTime(10_000);
+      service.suspend();
+      vi.advanceTimersByTime(5_000); // Two@15 lands while paused
+      await drainMicrotasks();
+      vi.advanceTimersByTime(5_000);
+      service.resume(); // stream clock 10
+
+      vi.advanceTimersByTime(4_999); // stream clock 14.999
+      vi.setSystemTime(Date.now() + 1); // cross Two's entry without firing its timer
+      service.suspend();
+      expect(seen.at(-1)).toEqual({ artist: 'Two', title: 'Track' });
+    });
+  });
+
   it('multiple pauses accumulate the pause offset', async () => {
     await withFakeTimers(async () => {
       const station = plainStation();

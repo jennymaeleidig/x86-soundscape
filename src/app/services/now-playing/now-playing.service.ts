@@ -2,6 +2,8 @@ import { Injectable, inject } from '@angular/core';
 import type { Station } from '../../data/stations';
 import { BehaviorSubject, Observable } from 'rxjs';
 import { NowPlaying, ResolvedKind, resolveKind } from './kinds';
+import { MetadataTimeline, sameReading } from './metadata-timeline';
+import { StreamClock } from './stream-clock';
 import { NowPlayingTransport } from './transport';
 
 /** How long the module rests between attempts; the transport owns no cadence. */
@@ -13,12 +15,6 @@ interface Run {
   kind: ResolvedKind;
 }
 
-/** One live Now Playing change placed on the Stream clock's live timeline. */
-interface TimelineEntry {
-  at: number;
-  reading: NowPlaying;
-}
-
 /**
  * Now Playing: one module owns the whole path — the tuning, the per-kind read
  * of a payload, the Stream clock, the Metadata timeline, the announcement and
@@ -27,7 +23,7 @@ interface TimelineEntry {
  *
  * `undefined` means *nothing is tuned*; the Station descriptor means *tuned,
  * no track*. A tuned run observes its Station for the whole tune, playing or
- * paused, and places each track it hears on a timeline at the live stream
+ * paused, and places each reading it hears on a timeline at the live stream
  * position where it aired. The published reading is the latest timeline entry
  * at or before the audio's Stream clock position, or the descriptor before any
  * entry is due. A payload that lands after its tune ended changes nothing (the
@@ -51,14 +47,8 @@ export class NowPlayingService {
   private run: Run | undefined;
   /** The Station's descriptor, published until a timeline entry is due. */
   private descriptor: NowPlaying | undefined;
-  /** The tune's time-ordered record of Now Playing changes, in live ms. */
-  private timeline: TimelineEntry[] = [];
-  /** Wall time at tune, when the Stream clock and live position both start. */
-  private startedAt = 0;
-  /** Wall time the Stream clock froze, or `undefined` while it advances. */
-  private pausedSince: number | undefined;
-  /** Total paused duration for this tune; the live/Stream clock difference. */
-  private accumulatedPaused = 0;
+  private clock = new StreamClock();
+  private timeline = new MetadataTimeline();
   /** Whether the current run's attempts have been failing, for the one log. */
   private failing = false;
 
@@ -66,13 +56,11 @@ export class NowPlayingService {
   tune(station: Station): void {
     this.teardown();
     this.run = undefined;
-    this.timeline = [];
-    this.startedAt = Date.now();
-    this.pausedSince = undefined;
-    this.accumulatedPaused = 0;
+    this.timeline.clear();
+    this.clock = new StreamClock();
     const generation = ++this.generation;
     // Published immediately, for every kind: the descriptor is the reading
-    // until a payload yields a track.
+    // until a payload yields a reading.
     const descriptor = descriptorOf(station);
     this.descriptor = descriptor;
     this.current.next(descriptor);
@@ -91,9 +79,8 @@ export class NowPlayingService {
     ++this.generation;
     this.run = undefined;
     this.descriptor = undefined;
-    this.timeline = [];
-    this.pausedSince = undefined;
-    this.accumulatedPaused = 0;
+    this.timeline.clear();
+    this.clock = new StreamClock();
     this.current.next(undefined);
   }
 
@@ -103,11 +90,12 @@ export class NowPlayingService {
    * the published output does not move until resume.
    */
   suspend(): void {
-    if (!this.run || this.pausedSince !== undefined) {
+    if (!this.run || this.clock.paused) {
       return;
     }
-    this.pausedSince = Date.now();
+    this.clock.pause();
     this.clearPublicationTimer();
+    this.publishSelection(this.generation);
   }
 
   /**
@@ -117,12 +105,10 @@ export class NowPlayingService {
    * tune is left alone, and an untuned service stays quiet.
    */
   resume(): void {
-    if (!this.run || this.pausedSince === undefined) {
+    if (!this.run || !this.clock.paused) {
       return;
     }
-    const now = Date.now();
-    this.accumulatedPaused += now - this.pausedSince;
-    this.pausedSince = undefined;
+    this.clock.resume();
     this.syncPublication(this.generation);
   }
 
@@ -144,17 +130,6 @@ export class NowPlayingService {
       clearTimeout(this.publicationTimer);
       this.publicationTimer = undefined;
     }
-  }
-
-  /** Wall time since tune; advances regardless of Playback state. */
-  private livePosition(now: number): number {
-    return now - this.startedAt;
-  }
-
-  /** The audio's position in the stream: live position less paused offset. */
-  private streamPosition(now: number): number {
-    const at = this.pausedSince ?? now;
-    return at - this.startedAt - this.accumulatedPaused;
   }
 
   /**
@@ -179,9 +154,9 @@ export class NowPlayingService {
       // counts as a success and re-arms the log, even if it carries no track.
       if (raw !== undefined) {
         this.failing = false;
-        const track = this.read(raw, station, kind);
-        if (track) {
-          this.record(generation, track);
+        const reading = this.read(raw, station, kind);
+        if (reading) {
+          this.record(generation, reading);
         }
       } else if (!this.failing) {
         this.failing = true;
@@ -193,21 +168,26 @@ export class NowPlayingService {
   }
 
   /**
-   * Places a track on the timeline at the live position where the response
+   * Places a reading on the timeline at the live position where the response
    * arrived. A poll repeating the same reading adds no entry; a new entry
    * while paused waits on the timeline until the audio reaches it.
    */
   private record(generation: number, reading: NowPlaying): void {
-    const last = this.timeline.at(-1);
-    if (last && sameReading(last.reading, reading)) {
+    const changed = this.timeline.record(this.clock.livePosition(), reading);
+    if (changed && !this.clock.paused) {
+      this.syncPublication(generation);
+    }
+  }
+
+  /** Publishes the reading at the current Stream clock position. */
+  private publishSelection(generation: number): void {
+    if (generation !== this.generation || !this.descriptor) {
       return;
     }
-    this.timeline.push({
-      at: this.livePosition(Date.now()),
-      reading,
-    });
-    if (this.pausedSince === undefined) {
-      this.syncPublication(generation);
+    const selected =
+      this.timeline.readingAt(this.clock.position()) ?? this.descriptor;
+    if (!sameReading(this.current.value, selected)) {
+      this.current.next(selected);
     }
   }
 
@@ -217,32 +197,16 @@ export class NowPlayingService {
    * paused nothing publishes and no publication timer is armed.
    */
   private syncPublication(generation: number): void {
-    if (
-      generation !== this.generation ||
-      this.pausedSince !== undefined ||
-      !this.descriptor
-    ) {
+    if (generation !== this.generation || this.clock.paused) {
       return;
     }
-    const now = Date.now();
-    const clock = this.streamPosition(now);
-    let selected = this.descriptor;
-    for (const entry of this.timeline) {
-      if (entry.at <= clock) {
-        selected = entry.reading;
-      } else {
-        break;
-      }
-    }
-    if (!sameReading(this.current.value, selected)) {
-      this.current.next(selected);
-    }
-    this.armNextPublication(generation, clock);
+    this.publishSelection(generation);
+    this.armNextPublication(generation, this.clock.position());
   }
 
   /** Arms one timer for the earliest timeline entry still ahead of the clock. */
   private armNextPublication(generation: number, clock: number): void {
-    const next = this.timeline.find((entry) => entry.at > clock);
+    const next = this.timeline.nextAfter(clock);
     if (!next) {
       return;
     }
@@ -252,7 +216,7 @@ export class NowPlayingService {
         if (this.publicationTimer === timer) {
           this.publicationTimer = undefined;
         }
-        if (generation !== this.generation || this.pausedSince !== undefined) {
+        if (generation !== this.generation || this.clock.paused) {
           return;
         }
         this.syncPublication(generation);
@@ -284,32 +248,18 @@ export class NowPlayingService {
     kind: ResolvedKind,
   ): NowPlaying | undefined {
     try {
-      const track = kind.read(raw);
-      if (!track) {
+      const reading = kind.read(raw);
+      if (!reading) {
         return undefined;
       }
       return {
-        artist: track.artist || station.metaData?.artist || '',
-        title: track.title,
+        artist: reading.artist || station.metaData?.artist || '',
+        title: reading.title,
       };
     } catch {
       return undefined;
     }
   }
-}
-
-/** Whether two readings show the same artist and title. */
-function sameReading(
-  a: NowPlaying | undefined,
-  b: NowPlaying | undefined,
-): boolean {
-  if (a === b) {
-    return true;
-  }
-  if (!a || !b) {
-    return false;
-  }
-  return a.artist === b.artist && a.title === b.title;
 }
 
 /** The Station's display name: its descriptor's artist, else its URL. */
