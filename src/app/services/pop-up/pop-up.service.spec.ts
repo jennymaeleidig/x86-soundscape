@@ -96,6 +96,27 @@ describe('PopUpService', () => {
       expect(close).not.toHaveBeenCalled();
     });
 
+    it('publishes the active Pop-up Feature id, or null when none is open', () => {
+      expect(service.activeId()).toBeNull();
+
+      open(FeatureId.About);
+      expect(service.activeId()).toBe(FeatureId.About);
+
+      open(FeatureId.Announcements);
+      expect(service.activeId()).toBe(FeatureId.Announcements);
+
+      service.close();
+      expect(service.activeId()).toBeNull();
+    });
+
+    it('clears the active id when the Pop-up dismisses itself', () => {
+      open(FeatureId.About);
+
+      pressEscape();
+
+      expect(service.activeId()).toBeNull();
+    });
+
     it('a close destroys the component and its DOM', () => {
       open(FeatureId.About);
       service.close();

@@ -50,6 +50,7 @@ function suppliedBounds(bounds?: WindowBounds): WindowBounds {
 @Injectable({ providedIn: 'root' })
 export class WindowService {
   private readonly windows: OpenWindow[] = [];
+  private readonly stateVersion = signal(0);
 
   constructor(
     private readonly mount: MountService,
@@ -108,7 +109,10 @@ export class WindowService {
       inputBinding('shape', () => options.window.shape),
       inputBinding('height', () => options.window.height),
       inputBinding('content', () => options.window.content),
-      inputBinding('isActive', () => this.isActive(options.id)),
+      inputBinding('isActive', () => {
+        this.stateVersion();
+        return this.isActive(options.id);
+      }),
       inputBinding('bounds', () => explicitBounds()),
       outputBinding('onActivate', () => this.raise(options.id)),
       outputBinding('onClose', () => this.close(options.id)),
@@ -122,6 +126,7 @@ export class WindowService {
     open.handle = handle;
 
     this.windows.push(open);
+    this.stateVersion.update((version) => version + 1);
   }
 
   /** Sets the open Window's explicit bounds, merging absent fields from its geometry. */
@@ -160,6 +165,7 @@ export class WindowService {
     const [open] = this.windows.splice(index, 1);
     open.handle.destroy();
     open.mountedElement.remove();
+    this.stateVersion.update((version) => version + 1);
   }
 
   /**
@@ -173,6 +179,7 @@ export class WindowService {
 
     const [open] = this.windows.splice(index, 1);
     this.windows.push(open);
+    this.stateVersion.update((version) => version + 1);
   }
 
   /** Whether the Window belongs to the last entry, which is the Active Window. */
