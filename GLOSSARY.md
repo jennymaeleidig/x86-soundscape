@@ -24,12 +24,20 @@ _Avoid_: play, select, load, current track
 Whether audio is running — playing, paused, or none. Distinct from Tune.
 _Avoid_: transport state, media status, player status
 
+**Stream clock**:
+The listener's position in a Station's live stream — advances while playing, freezes while paused. Audio is the truth; metadata is placed against it.
+_Avoid_: playback time, offset, lag
+
+**Metadata timeline**:
+The time-ordered record of Now Playing changes during a tune, placed on the Station's Stream clock.
+_Avoid_: metadata history, track list
+
 **Gesture**:
 A listener action on a real control (playlist row, transport button, Media Session). Only a gesture tunes; the wiring never does.
 _Avoid_: event, trigger, action
 
 **Suspend / Resume** (Now Playing):
-Parking the metadata poll chain: suspend stops attempts and keeps the last published Now Playing; resume restarts only a parked chain. Follows the player's gate, not the audio.
+Freezing the published Now Playing while playback is paused; metadata keeps being observed internally against the Stream clock. Resume publishes the entry matching the audio's Stream clock position and continues following it.
 _Avoid_: pause, sleep
 
 **Media Session**:

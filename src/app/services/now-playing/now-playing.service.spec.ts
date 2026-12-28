@@ -158,31 +158,117 @@ describe('NowPlayingService', () => {
     });
   });
 
-  it('suspend parks the chain and keeps the value; resume restarts with an immediate attempt', async () => {
+  it('suspend keeps polling while freezing the reading; resume shows the entry matching the audio and follows crossings without a fetch', async () => {
     await withFakeTimers(async () => {
       const station = plainStation();
       const seen = await readings();
-      transport.queue(icyPayload('Artist - Title'));
+      transport.queue(icyPayload('One - Track'), icyPayload('Two - Track'));
       service.tune(station);
       await drainMicrotasks();
-      expect(seen.at(-1)).toEqual({ artist: 'Artist', title: 'Title' });
+      expect(seen.at(-1)).toEqual({ artist: 'One', title: 'Track' });
 
+      vi.advanceTimersByTime(10_000); // t=10
+      const cancelledBeforePause = transport.cancelled;
       service.suspend();
-      expect(transport.cancelled).toBeGreaterThan(0);
-      vi.advanceTimersByTime(60_000);
-      await drainMicrotasks();
-      expect(transport.sources.length).toBe(1); // parked: no further attempts
-      expect(seen.at(-1)).toEqual({ artist: 'Artist', title: 'Title' });
+      expect(transport.cancelled).toBe(cancelledBeforePause); // poll remains
+      expect(seen.at(-1)).toEqual({ artist: 'One', title: 'Track' });
 
-      transport.queue(icyPayload('Fresh - Track'));
-      service.resume();
-      expect(transport.sources.length).toBe(2); // immediate on resume
+      vi.advanceTimersByTime(5_000); // t=15: a poll lands while paused
       await drainMicrotasks();
-      expect(seen.at(-1)).toEqual({ artist: 'Fresh', title: 'Track' });
+      expect(transport.sources.length).toBe(2);
+      expect(seen.at(-1)).toEqual({ artist: 'One', title: 'Track' }); // held
+
+      vi.advanceTimersByTime(5_000); // t=20
+      service.resume();
+      expect(transport.sources.length).toBe(2); // resume fetched nothing
+      expect(seen.at(-1)).toEqual({ artist: 'One', title: 'Track' });
+
+      vi.advanceTimersByTime(4_999); // stream clock 14.999 < entry at 15
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({ artist: 'One', title: 'Track' });
+
+      vi.advanceTimersByTime(1); // stream clock crosses the entry at 15
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({ artist: 'Two', title: 'Track' });
+      expect(transport.sources.length).toBe(2); // publication, not a poll
     });
   });
 
-  it('resume restarts only a parked chain: a running chain is left alone, and an untuned service stays quiet', async () => {
+  it('multiple pauses accumulate the pause offset', async () => {
+    await withFakeTimers(async () => {
+      const station = plainStation();
+      const seen = await readings();
+      transport.queue(
+        icyPayload('One - Track'),
+        icyPayload('Two - Track'),
+        icyPayload('Three - Track'),
+        icyPayload('After - Track'),
+      );
+      service.tune(station);
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({ artist: 'One', title: 'Track' });
+
+      vi.advanceTimersByTime(5_000); // t=5
+      service.suspend();
+      vi.advanceTimersByTime(10_000); // t=15: poll Two at live 15, paused
+      await drainMicrotasks();
+      vi.advanceTimersByTime(5_000); // t=20
+      service.resume(); // stream clock 5, first pause was 15s
+
+      vi.advanceTimersByTime(5_000); // t=25: stream clock 10
+      service.suspend();
+      vi.advanceTimersByTime(19_000); // t=44: second pause 19s, total 34s
+      service.resume(); // stream clock 10, so Two at 15 is still 5s away
+
+      expect(seen.at(-1)).toEqual({ artist: 'One', title: 'Track' });
+      vi.advanceTimersByTime(4_999); // t=48.999, poll at 45 left a future entry
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({ artist: 'One', title: 'Track' });
+
+      vi.advanceTimersByTime(1); // t=49: stream clock crosses Two at 15
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({ artist: 'Two', title: 'Track' });
+    });
+  });
+
+  it('a tune that starts while paused tracks internally and resumes to the entry matching its audio position', async () => {
+    await withFakeTimers(async () => {
+      const station = plainStation();
+      const seen = await readings();
+      transport.queue(
+        icyPayload('One - Track'),
+        icyPayload('Two - Track'),
+        icyPayload('Three - Track'),
+      );
+      service.tune(station);
+      service.suspend(); // audio is paused at the start of the tune
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({
+        artist: station.metaData!.artist,
+        title: station.metaData!.title,
+      }); // an entry arriving while paused does not publish
+
+      vi.advanceTimersByTime(15_000); // t=15: poll Two while paused
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({
+        artist: station.metaData!.artist,
+        title: station.metaData!.title,
+      });
+
+      service.resume(); // stream clock is 0: One at 0 is immediately due
+      expect(seen.at(-1)).toEqual({ artist: 'One', title: 'Track' });
+
+      vi.advanceTimersByTime(14_999);
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({ artist: 'One', title: 'Track' });
+
+      vi.advanceTimersByTime(1); // stream clock crosses Two at 15
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({ artist: 'Two', title: 'Track' });
+    });
+  });
+
+  it('resume unfreezes only a paused tune: a running chain and an untuned service are left alone', async () => {
     await withFakeTimers(async () => {
       // Nothing tuned: the gate's resume on a playing state adds no attempt.
       service.resume();
@@ -218,7 +304,6 @@ describe('NowPlayingService', () => {
       expect(transport.sources.length).toBe(2); // the re-tune's attempt, not a third
     });
   });
-
   it('a run of failures logs its literal line once, a success re-arms the log, and no failure publishes', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await withFakeTimers(async () => {
@@ -255,6 +340,39 @@ describe('NowPlayingService', () => {
       vi.advanceTimersByTime(15_000);
       await drainMicrotasks(); // a fresh run of failures: logged once again
       expect(warn).toHaveBeenCalledTimes(2);
+    });
+    warn.mockRestore();
+  });
+
+  it('tune and stop discard the old timeline and reset the Stream clock', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await withFakeTimers(async () => {
+      const station = plainStation();
+      const seen = await readings();
+      transport.queue(icyPayload('One - Track'), icyPayload('Two - Track'));
+      service.tune(station);
+      await drainMicrotasks(); // t=0: One@0
+      vi.advanceTimersByTime(10_000);
+      service.suspend();
+      vi.advanceTimersByTime(5_000); // t=15: Two@15 lands while paused
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({ artist: 'One', title: 'Track' });
+
+      service.stop();
+      expect(seen.at(-1)).toBeUndefined();
+      vi.advanceTimersByTime(5_000); // t=20: the stopped tune has no due entry
+      await drainMicrotasks();
+      expect(seen.at(-1)).toBeUndefined();
+
+      transport.queue(icyPayload('Fresh - Track'), undefined);
+      service.tune(station);
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({ artist: 'Fresh', title: 'Track' });
+
+      // At new live 15 the old Two@15 would be due if the timeline survived.
+      vi.advanceTimersByTime(15_000);
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({ artist: 'Fresh', title: 'Track' });
     });
     warn.mockRestore();
   });

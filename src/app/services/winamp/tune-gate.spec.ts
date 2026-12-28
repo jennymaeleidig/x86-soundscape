@@ -142,30 +142,59 @@ describe('the tune follows the player, end to end', () => {
       (s) => s.via === 'library' && s.url === station.url,
     ).length;
 
-  it('pausing suspends the poll and keeps the reading on the bar; nothing is fetched while paused', async () => {
+  it('pausing freezes the reading while polls keep tracking; resume matches the audio and follows delayed crossings', async () => {
     await withFakeTimers(async () => {
       const station = plainStation();
 
-      // Skipping to the Station starts it playing: the hook tunes, the state
-      // lands on playing and the first attempt fetches immediately.
-      transport.queue(icyPayload('Artist - Title'));
+      // t=0: skipping to the Station starts it playing.
+      transport.queue(icyPayload('One - Track'));
       engine.change(engineTrack(station));
       source.now = 'PLAYING';
       source.notify();
       await settle();
-      expect(seen.at(-1)).toEqual({ artist: 'Artist', title: 'Title' });
+      expect(seen.at(-1)).toEqual({ artist: 'One', title: 'Track' });
       expect(attemptsFor(station)).toBe(1);
 
-      // The listener pauses: the tune is parked, the reading stands, and no
-      // clock tick fetches anything.
+      // t=10: the listener pauses. The reading stands, but polling continues.
+      vi.advanceTimersByTime(10_000);
       source.now = 'PAUSED';
       source.notify();
       await settle();
-      expect(transport.cancelled).toBeGreaterThan(0);
-      vi.advanceTimersByTime(120_000);
+      expect(seen.at(-1)).toEqual({ artist: 'One', title: 'Track' });
+
+      // t=15: Two airs and the hidden poll records it; the bar stays One.
+      transport.queue(icyPayload('Two - Track'));
+      vi.advanceTimersByTime(5_000);
       await drainMicrotasks();
-      expect(attemptsFor(station)).toBe(1);
-      expect(seen.at(-1)).toEqual({ artist: 'Artist', title: 'Title' });
+      expect(attemptsFor(station)).toBe(2);
+      expect(seen.at(-1)).toEqual({ artist: 'One', title: 'Track' });
+
+      // t=20: resume. Audio is still at Stream clock 10, before Two's entry
+      // at 15; resume adds no fetch and the bar stays One.
+      vi.advanceTimersByTime(5_000);
+      source.now = 'PLAYING';
+      source.notify();
+      await settle();
+      expect(attemptsFor(station)).toBe(2);
+      expect(seen.at(-1)).toEqual({ artist: 'One', title: 'Track' });
+
+      // t=25: the delayed audio crosses Two's entry at 15.
+      vi.advanceTimersByTime(5_000);
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({ artist: 'Two', title: 'Track' });
+      expect(attemptsFor(station)).toBe(2);
+
+      // t=30: Three airs (live 30) while audio is only at Stream clock 20.
+      transport.queue(icyPayload('Three - Track'));
+      vi.advanceTimersByTime(5_000);
+      await drainMicrotasks();
+      expect(attemptsFor(station)).toBe(3);
+      expect(seen.at(-1)).toEqual({ artist: 'Two', title: 'Track' });
+
+      // t=40: the audio reaches Stream clock 30 and crosses Three.
+      vi.advanceTimersByTime(10_000);
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({ artist: 'Three', title: 'Track' });
     });
   });
 
@@ -214,31 +243,45 @@ describe('the tune follows the player, end to end', () => {
     });
   });
 
-  it('resuming lands a fresh tick immediately', async () => {
+  it('a tune that begins while the player is already paused still tracks internally and later matches the audio', async () => {
     await withFakeTimers(async () => {
       const station = plainStation();
-      transport.queue(icyPayload('Artist - Title'));
-      engine.change(engineTrack(station));
-      source.now = 'PLAYING';
-      source.notify();
-      await settle();
-      expect(seen.at(-1)).toEqual({ artist: 'Artist', title: 'Title' });
 
+      // The player is already paused before the tune starts.
       source.now = 'PAUSED';
       source.notify();
       await settle();
-      expect(attemptsFor(station)).toBe(1);
 
-      // Play again: the parked chain restarts with an immediate attempt. The
-      // coalesced read fires on the first tick; the attempt it starts is
-      // already in flight before any clock moves.
-      transport.queue(icyPayload('Fresh - Track'));
+      transport.queue(icyPayload('One - Track'));
+      engine.change(engineTrack(station));
+      await settle();
+      expect(seen.at(-1)).toEqual({
+        artist: station.metaData!.artist,
+        title: station.metaData!.title,
+      }); // the station descriptor stands while paused
+
+      // A poll lands at t=15 while paused: the internal timeline records it.
+      transport.queue(icyPayload('Two - Track'));
+      vi.advanceTimersByTime(15_000);
+      await drainMicrotasks();
+      expect(attemptsFor(station)).toBe(2);
+      expect(seen.at(-1)).toEqual({
+        artist: station.metaData!.artist,
+        title: station.metaData!.title,
+      });
+
+      // Playing again resumes audio at Stream clock 0: One at 0 is due now.
       source.now = 'PLAYING';
       source.notify();
-      vi.advanceTimersByTime(0);
-      expect(attemptsFor(station)).toBe(2);
+      await settle();
+      expect(seen.at(-1)).toEqual({ artist: 'One', title: 'Track' });
+      expect(attemptsFor(station)).toBe(2); // resume added no fetch
+
+      // At t=30 the stream clock reaches Two's entry at 15.
+      transport.queue(icyPayload('Three - Track'));
+      vi.advanceTimersByTime(15_000);
       await drainMicrotasks();
-      expect(seen.at(-1)).toEqual({ artist: 'Fresh', title: 'Track' });
+      expect(seen.at(-1)).toEqual({ artist: 'Two', title: 'Track' });
     });
   });
 

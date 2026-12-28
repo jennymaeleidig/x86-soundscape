@@ -36,8 +36,10 @@ export interface TuneGate {
  * engine keys the hook to the playing track, which a pause empties — so it
  * decides nothing; the state does. A track that is no Station is nothing to
  * tune, and playing it releases the tune. The state gates what is tuned:
- * playing resumes the poller, pausing suspends it with the reading standing,
- * and none — stop, close, stream's end — stops the tune and clears the bar.
+ * playing resumes the Stream clock, pausing freezes it with the reading
+ * standing, and none — stop, close, stream's end — stops the tune and clears
+ * the bar. A tune that lands while the player is already paused suspends
+ * immediately, so its audio position starts frozen at the beginning.
  *
  * Returns one handle that releases both wires — the hook and the state — the
  * way the engine's own unsubscribe handles do.
@@ -48,6 +50,7 @@ export function wireTuneGate(
   stations: readonly Station[],
   tune: TuneGate,
 ): { unsubscribe(): void } {
+  let state: PlaybackState = 'none';
   const unsubFromTrackChange = engine.onTrackDidChange((track) => {
     if (!track) {
       // A pause and a stop fire this alike; the state decides.
@@ -56,11 +59,15 @@ export function wireTuneGate(
     const station = stations.find((candidate) => candidate.url === track.url);
     if (station) {
       tune.tune(station);
+      if (state === 'paused') {
+        tune.suspend();
+      }
     } else {
       tune.stop(); // playing something that is no Station: nothing to tune
     }
   });
-  const stateSubscription = playbackState$.subscribe((state) => {
+  const stateSubscription = playbackState$.subscribe((next) => {
+    state = next;
     if (state === 'playing') {
       tune.resume();
     } else if (state === 'paused') {
