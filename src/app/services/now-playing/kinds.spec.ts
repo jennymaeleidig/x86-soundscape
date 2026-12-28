@@ -7,6 +7,7 @@ function station(
   overrides: { url?: string; metadataKind?: MetadataKind } = {},
 ): Station {
   return {
+    slug: 'test-station',
     metaData: { artist: 'Artist', title: 'Title' },
     url: overrides.url ?? 'https://ice.example/stream',
     duration: 5999,

@@ -1,54 +1,16 @@
-import { Inject, Injectable, InjectionToken, OnDestroy } from '@angular/core';
-import Webamp from 'webamp';
-import Stations from '../../data/stations';
+import { Inject, Injectable, OnDestroy } from '@angular/core';
+import Stations, { type Station } from '../../data/stations';
 import { NowPlayingService } from '../now-playing/now-playing.service';
+import { StationLinkService } from '../station-link/station-link.service';
 import { MEDIA_SESSION, wireMediaSession } from './media-session';
 import { playbackState$ } from './playback-state';
 import { groupSize$ } from './group-size';
 import { wireTuneGate } from './tune-gate';
 import type { MediaSessionSurface } from './media-session';
+import { WEBAMP_ENGINE } from './engine';
+import type { Engine } from './engine';
 
-/**
- * The engine, as the wrapper and the wiring see it: the Webamp instance and
- * everything it publishes. Built by the token's factory in the app; a spec
- * provides its own double, so the guarded transport can be asserted against a
- * recorded engine rather than a real one.
- */
-export const WEBAMP_ENGINE = new InjectionToken<Engine>('webamp engine', {
-  providedIn: 'root',
-  factory: () => {
-    // No initial tracks: constructing the player must perform no media
-    // request, and no row may read as current before a gesture. The playlist
-    // is filled from the Station list instead, below.
-    const engine = new Webamp({
-      initialTracks: [],
-      initialSkin: {
-        url: 'assets/skins/classic_mac_v1.wsz',
-      },
-      availableSkins: [{ url: 'assets/skins/Old_Mac-OS.wsz', name: 'MacOS' }],
-      zIndex: 15,
-      // The engine's own media-session integration stays off: the adapter in
-      // `media-session.ts` is the widget's one writer, and a second one
-      // behind the engine's back would fight it for the metadata.
-      enableMediaSession: false,
-    });
-    // Every Station declares both its duration and its metadata, so the
-    // playlist fill is the no-fetch load style — nothing is lazy-loaded —
-    // and the playlist window lists every Station on load, with no row
-    // reading as current until a real gesture tunes one.
-    engine.appendTracks(Stations.stations);
-    // The playlist repeats: Next on the last Station wraps to the first
-    // rather than ending the broadcast — the engine's own flag, not wrap
-    // code of ours. Repeat defaults to off, so one toggle turns it on.
-    if (!engine.isRepeatEnabled()) {
-      engine.toggleRepeat();
-    }
-    return engine;
-  },
-});
-
-/** The player's engine: one Webamp instance, the only authority on audio. */
-type Engine = InstanceType<typeof Webamp>;
+export { WEBAMP_ENGINE } from './engine';
 
 @Injectable({
   providedIn: 'root',
@@ -109,6 +71,7 @@ export class WinampService implements OnDestroy {
     private nowPlayingService: NowPlayingService,
     @Inject(MEDIA_SESSION)
     private readonly mediaSession: MediaSessionSurface | undefined,
+    private readonly stationLinks: StationLinkService,
   ) {
     // Wired in the body, not a field initializer: the gate is handed the
     // `nowPlayingService` parameter property, and the body runs after the
@@ -155,12 +118,18 @@ export class WinampService implements OnDestroy {
   }
 
   /**
-   * The Play Radio Action's own Gesture: reopen, tune the whole playlist and
-   * play. Unguarded by design — it is what a listener presses to start the
-   * radio, so it must tune even when nothing was ever tuned. The guarded
-   * transport Play below delegates here for exactly that first press.
+   * The Play Radio Action's own Gesture: tune the selected Station, or
+   * reopen, tune the whole playlist and play when no Station is selected.
+   * Unguarded by design — it is what a listener presses to start the radio,
+   * so it must tune even when nothing was ever tuned. The guarded transport
+   * Play below delegates here for exactly that first press.
    */
   playRadio() {
+    const selected = this.stationLinks.selectedStation();
+    if (selected) {
+      this.tuneStation(selected);
+      return;
+    }
     this.webamp.reopen();
     this.webamp.setTracksToPlay(Stations.stations);
     this.webamp.play();
@@ -181,9 +150,10 @@ export class WinampService implements OnDestroy {
     // No Station has ever been tuned: the engine holds no source, and play
     // on it would reach the media element with no stream, swallow the
     // rejection and mark itself playing — silence under a title bar that
-    // lies. Delegating to tuning tunes the first Station and plays it; the
-    // first play buffers for a moment rather than resuming a warm buffer,
-    // which is the accepted cost of no connection before the listener asks.
+    // lies. Delegating to tuning tunes the selected (or first) Station and
+    // plays it; the first play buffers for a moment rather than resuming a
+    // warm buffer, which is the accepted cost of no connection before the
+    // listener asks.
     if (!this.everTuned) {
       this.playRadio();
       return;
@@ -196,6 +166,11 @@ export class WinampService implements OnDestroy {
     // same decision.
     const status = this.webamp.getPlayerMediaStatus();
     if (status === 'PLAYING') {
+      return;
+    }
+    const selected = this.stationLinks.selectedStation();
+    if (selected && this.currentStation() !== selected) {
+      this.tuneStation(selected);
       return;
     }
     if (status === 'CLOSED') {
@@ -223,6 +198,34 @@ export class WinampService implements OnDestroy {
 
   next() {
     this.webamp.nextTrack();
+  }
+
+  /** Tunes a playlist Station and plays it without resetting the playlist. */
+  private tuneStation(station: Station) {
+    this.webamp.reopen();
+    const track = this.webamp
+      .getPlaylistTracks()
+      .find((candidate) => candidate.url === station.url);
+    if (track) {
+      // Webamp forwards this argument to its track action, which expects the
+      // playlist track id even though the public name says index.
+      this.webamp.setCurrentTrack(track.id);
+    }
+    this.webamp.play();
+  }
+
+  /** The Station the engine's current track names, if it is a Station. */
+  private currentStation(): Station | undefined {
+    const state = this.webamp.store.getState();
+    const trackId = state.playlist.currentTrack;
+    if (trackId == null) {
+      return undefined;
+    }
+    const url = state.tracks[String(trackId)]?.url;
+    if (url == null) {
+      return undefined;
+    }
+    return Stations.stations.find((station) => station.url === url);
   }
 
   ngOnDestroy() {
