@@ -37,6 +37,8 @@ interface FakeStoreState {
         open: boolean;
         size: [number, number];
         position: { x: number; y: number };
+        shade?: boolean;
+        canDouble?: boolean;
       }
     >;
   };
@@ -51,6 +53,7 @@ interface FakeStoreState {
 class FakeEngine {
   status: EnginePlaybackStatus = 'STOPPED';
   calls: string[] = [];
+  actions: Record<string, unknown>[] = [];
   private trackCallback: ((track: EngineTrack | null) => void) | undefined;
   private listeners = new Set<() => void>();
   private state: FakeStoreState = initialState();
@@ -128,14 +131,22 @@ class FakeEngine {
       this.listeners.add(cb);
       return () => this.listeners.delete(cb);
     },
-    dispatch: (action: { type: string; index?: number; position?: number }) =>
-      this.dispatch(action),
+    dispatch: (action: {
+      type: string;
+      index?: number;
+      position?: number;
+      positions?: Record<string, { x: number; y: number }>;
+      absolute?: boolean;
+    }) => this.dispatch(action),
   };
   private dispatch(action: {
     type: string;
     index?: number;
     position?: number;
+    positions?: Record<string, { x: number; y: number }>;
+    absolute?: boolean;
   }): void {
+    this.actions.push({ ...action });
     const playlist = this.state.playlist;
     switch (action.type) {
       case 'CLICKED_TRACK': {
@@ -156,6 +167,16 @@ class FakeEngine {
       case 'TOGGLE_WINDOW': {
         const playlistWindow = this.state.windows.genWindows['playlist'];
         playlistWindow.open = !playlistWindow.open;
+        break;
+      }
+      case 'UPDATE_WINDOW_POSITIONS': {
+        const windows = this.state.windows.genWindows;
+        for (const [id, position] of Object.entries(action.positions ?? {})) {
+          const window = windows[id];
+          if (window) {
+            window.position = { x: position.x, y: position.y };
+          }
+        }
         break;
       }
     }
@@ -194,8 +215,31 @@ function initialState(): FakeStoreState {
     },
     windows: {
       genWindows: {
+        main: {
+          open: true,
+          shade: false,
+          canDouble: true,
+          size: [0, 0],
+          position: { x: 0, y: 0 },
+        },
+        equalizer: {
+          open: true,
+          shade: false,
+          canDouble: true,
+          size: [0, 0],
+          position: { x: 0, y: 0 },
+        },
         playlist: {
           open: true,
+          shade: false,
+          canDouble: false,
+          size: [0, 0],
+          position: { x: 0, y: 0 },
+        },
+        milkdrop: {
+          open: false,
+          shade: false,
+          canDouble: false,
           size: [0, 0],
           position: { x: 0, y: 0 },
         },
@@ -536,5 +580,356 @@ describe('opening a Station link in the real player', () => {
     expect(window.location.pathname).toBe(
       `/station/${Stations.stations[0].slug}`,
     );
+  });
+});
+
+describe('WinampService radio automation', () => {
+  let service: WinampService;
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/');
+    engine = new FakeEngine();
+    mediaSession = new FakeMediaSession();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: WEBAMP_ENGINE, useValue: engine },
+        { provide: NowPlayingTransport, useValue: new FakeTransport() },
+        { provide: MEDIA_SESSION, useValue: mediaSession },
+      ],
+    });
+    service = TestBed.inject(WinampService);
+  });
+
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('tunes and plays a Station resolved by slug, reusing the tune path', () => {
+    const target = Stations.stations[3];
+    service.tuneStation(target.slug);
+    expect(engine.calls).toEqual(['reopen', 'setCurrentTrack', 'play']);
+    expect(engine.currentUrl()).toBe(target.url);
+  });
+
+  it('throws a descriptive error for an unknown Station slug', () => {
+    expect(() => service.tuneStation('not-a-station')).toThrow(
+      /Unknown Station slug "not-a-station"/,
+    );
+    expect(engine.calls).toEqual([]);
+  });
+
+  it('playRadio with a slug delegates to slug tuning', () => {
+    const target = Stations.stations[2];
+    service.playRadio(target.slug);
+    expect(engine.calls).toEqual(['reopen', 'setCurrentTrack', 'play']);
+    expect(engine.currentUrl()).toBe(target.url);
+  });
+
+  it('reports playback state and plain current and selected Stations in getState', () => {
+    const target = Stations.stations[2];
+    expect(service.getState()).toMatchObject({
+      playbackState: 'none',
+      currentStation: null,
+      selectedStation: null,
+    });
+
+    engine.clickStation(target);
+    expect(service.getState().selectedStation).toEqual(target);
+
+    engine.emitTrack(target.url);
+    engine.status = 'PLAYING';
+    expect(service.getState()).toMatchObject({
+      playbackState: 'playing',
+      currentStation: target,
+      selectedStation: target,
+    });
+    expect(service.getState().currentStation).not.toBe(target);
+
+    engine.status = 'PAUSED';
+    expect(service.getState().playbackState).toBe('paused');
+    engine.status = 'STOPPED';
+    expect(service.getState().playbackState).toBe('none');
+  });
+
+  it('reports all four Webamp windows with open, position, size and shade', () => {
+    const windows = engine.store.getState().windows.genWindows;
+    windows['main'].position = { x: 10, y: 20 };
+    windows['main'].size = [2, 3];
+    windows['main'].shade = true;
+    windows['equalizer'].open = false;
+    windows['playlist'].position = { x: 30, y: 40 };
+    windows['milkdrop'].open = true;
+    windows['milkdrop'].position = { x: 50, y: 60 };
+
+    const reported = service.getState().winampWindows;
+    expect(reported).toEqual({
+      main: {
+        open: true,
+        position: { x: 10, y: 20 },
+        size: [2, 3],
+        shade: true,
+      },
+      equalizer: {
+        open: false,
+        position: { x: 0, y: 0 },
+        size: [0, 0],
+        shade: false,
+      },
+      playlist: {
+        open: true,
+        position: { x: 30, y: 40 },
+        size: [0, 0],
+        shade: false,
+      },
+      milkdrop: {
+        open: true,
+        position: { x: 50, y: 60 },
+        size: [0, 0],
+        shade: false,
+      },
+    });
+    expect(reported.main.position).not.toBe(windows['main'].position);
+    expect(reported.main.size).not.toBe(windows['main'].size);
+  });
+});
+
+describe('WinampService window layout', () => {
+  let service: WinampService;
+  let containers: HTMLElement[];
+
+  const setWindow = (
+    id: 'main' | 'playlist' | 'equalizer' | 'milkdrop',
+    changes: Partial<{
+      open: boolean;
+      shade: boolean;
+      canDouble: boolean;
+      size: [number, number];
+      position: { x: number; y: number };
+    }>,
+  ) => {
+    Object.assign(engine.store.getState().windows.genWindows[id], changes);
+  };
+
+  const mountWinamp = (width: number, height: number): HTMLElement => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    containers.push(container);
+    vi.spyOn(container, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      width,
+      height,
+      right: width,
+      bottom: height,
+      toJSON: () => ({}),
+    } as DOMRect);
+    service.renderWinamp(container);
+    return container;
+  };
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/');
+    containers = [];
+    engine = new FakeEngine();
+    mediaSession = new FakeMediaSession();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: WEBAMP_ENGINE, useValue: engine },
+        { provide: NowPlayingTransport, useValue: new FakeTransport() },
+        { provide: MEDIA_SESSION, useValue: mediaSession },
+      ],
+    });
+    service = TestBed.inject(WinampService);
+  });
+
+  afterEach(() => {
+    containers.forEach((container) => container.remove());
+    window.history.replaceState(null, '', '/');
+    vi.restoreAllMocks();
+  });
+
+  it('sets a partial raw position map absolutely and leaves omitted windows unchanged', () => {
+    service.setWindowPositions({
+      main: { x: 11, y: 22 },
+      playlist: { x: 33, y: 44 },
+    });
+
+    expect(engine.actions).toEqual([
+      {
+        type: 'UPDATE_WINDOW_POSITIONS',
+        positions: {
+          main: { x: 11, y: 22 },
+          playlist: { x: 33, y: 44 },
+        },
+        absolute: true,
+      },
+    ]);
+    const windows = engine.store.getState().windows.genWindows;
+    expect(windows['main'].position).toEqual({ x: 11, y: 22 });
+    expect(windows['playlist'].position).toEqual({ x: 33, y: 44 });
+    expect(windows['equalizer'].position).toEqual({ x: 0, y: 0 });
+    expect(windows['milkdrop'].position).toEqual({ x: 0, y: 0 });
+  });
+
+  it('rejects unknown window ids and malformed positions descriptively without dispatching', () => {
+    expect(() =>
+      service.setWindowPositions({ bogus: { x: 1, y: 2 } } as never),
+    ).toThrow(/Unknown Webamp window id "bogus"/);
+    expect(() =>
+      service.setWindowPositions({ main: { x: 1 } } as never),
+    ).toThrow(/Winamp window "main" must have finite x and y/);
+    expect(() =>
+      service.setWindowPositions({ main: { x: Number.NaN, y: 2 } }),
+    ).toThrow(/Winamp window "main" must have finite x and y/);
+    expect(() => service.setWindowPositions({ main: null } as never)).toThrow(
+      /Winamp window "main" must have finite x and y/,
+    );
+    expect(() => service.setWindowPositions([] as never)).toThrow(
+      /positions must be an object/,
+    );
+    expect(() => service.setWindowPositions(null as never)).toThrow(
+      /positions must be an object/,
+    );
+    expect(engine.actions).toEqual([]);
+  });
+
+  it('lays out right-angle stacks top-left using current window heights', () => {
+    setWindow('main', { size: [0, 0] });
+    setWindow('equalizer', { size: [0, 1] });
+    setWindow('playlist', { size: [1, 0] });
+    setWindow('milkdrop', { size: [2, 1] });
+
+    service.setWinampLayout('top-left');
+
+    expect(engine.actions).toEqual([
+      {
+        type: 'UPDATE_WINDOW_POSITIONS',
+        positions: {
+          main: { x: 0, y: 0 },
+          equalizer: { x: 0, y: 116 },
+          playlist: { x: 0, y: 261 },
+          milkdrop: { x: 275, y: 0 },
+        },
+        absolute: true,
+      },
+    ]);
+  });
+
+  it('respects shade and double-size when stacking top-left', () => {
+    engine.store.getState().display.doubled = true;
+    setWindow('main', { shade: true, canDouble: true, size: [0, 0] });
+    setWindow('equalizer', { shade: false, canDouble: true, size: [0, 0] });
+    setWindow('playlist', { shade: false, canDouble: false, size: [0, 0] });
+    setWindow('milkdrop', { shade: false, canDouble: false, size: [0, 0] });
+
+    service.setWinampLayout('top-left');
+
+    expect(engine.actions[0]).toMatchObject({
+      positions: {
+        main: { x: 0, y: 0 },
+        equalizer: { x: 0, y: 28 },
+        playlist: { x: 0, y: 260 },
+        milkdrop: { x: 550, y: 0 },
+      },
+      absolute: true,
+    });
+  });
+
+  it('centres all four synthetic stack windows in the mount container whether open or closed', () => {
+    setWindow('main', { open: true });
+    setWindow('equalizer', { open: false });
+    setWindow('playlist', { open: false });
+    setWindow('milkdrop', { open: false });
+    mountWinamp(1000, 800);
+
+    service.setWinampLayout('center');
+
+    expect(engine.actions).toEqual([
+      {
+        type: 'UPDATE_WINDOW_POSITIONS',
+        positions: {
+          main: { x: 225, y: 226 },
+          equalizer: { x: 225, y: 342 },
+          playlist: { x: 225, y: 458 },
+          milkdrop: { x: 500, y: 226 },
+        },
+        absolute: true,
+      },
+    ]);
+  });
+
+  it('centres the stack with the store current sizes for shaded and doubled windows', () => {
+    engine.store.getState().display.doubled = true;
+    setWindow('main', { shade: true, canDouble: true, size: [0, 0] });
+    setWindow('equalizer', { shade: false, canDouble: true, size: [0, 0] });
+    setWindow('playlist', { shade: false, canDouble: false, size: [0, 0] });
+    setWindow('milkdrop', { shade: false, canDouble: false, size: [2, 1] });
+    mountWinamp(1200, 900);
+
+    service.setWinampLayout('center');
+
+    expect(engine.actions[0]).toMatchObject({
+      positions: {
+        main: { x: 163, y: 262 },
+        equalizer: { x: 163, y: 290 },
+        playlist: { x: 163, y: 522 },
+        milkdrop: { x: 713, y: 262 },
+      },
+      absolute: true,
+    });
+  });
+
+  it('changes positions only, leaving open, shade, size and focus untouched', () => {
+    setWindow('main', { open: true, shade: true, size: [3, 4] });
+    setWindow('equalizer', { open: false });
+    setWindow('playlist', { size: [1, 2] });
+    setWindow('milkdrop', { open: true });
+    mountWinamp(1000, 800);
+
+    service.setWinampLayout('center');
+
+    const state = engine.store.getState();
+    expect(state.windows.genWindows['main']).toMatchObject({
+      open: true,
+      shade: true,
+      size: [3, 4],
+    });
+    expect(state.windows.genWindows['equalizer'].open).toBe(false);
+    expect(state.windows.genWindows['playlist'].size).toEqual([1, 2]);
+    expect(state.windows.genWindows['milkdrop'].open).toBe(true);
+    expect(engine.actions.map((action) => action['type'])).toEqual([
+      'UPDATE_WINDOW_POSITIONS',
+    ]);
+  });
+
+  it('accepts a raw position map through setWinampLayout', () => {
+    service.setWinampLayout({ main: { x: 5, y: 6 } });
+    expect(engine.actions).toEqual([
+      {
+        type: 'UPDATE_WINDOW_POSITIONS',
+        positions: { main: { x: 5, y: 6 } },
+        absolute: true,
+      },
+    ]);
+  });
+
+  it('rejects unknown layouts and centre without a rendered mount', () => {
+    expect(() => service.setWinampLayout('bottom-right' as never)).toThrow(
+      /Unknown Winamp layout "bottom-right"/,
+    );
+    expect(() => service.setWinampLayout('center')).toThrow(/Winamp mount/);
+
+    const detached = document.createElement('div');
+    service.renderWinamp(detached);
+    expect(() => service.setWinampLayout('center')).toThrow(/Winamp mount/);
+
+    const zeroSized = document.createElement('div');
+    document.body.append(zeroSized);
+    containers.push(zeroSized);
+    service.renderWinamp(zeroSized);
+    expect(() => service.setWinampLayout('center')).toThrow(/Winamp mount/);
+    expect(engine.actions).toEqual([]);
   });
 });

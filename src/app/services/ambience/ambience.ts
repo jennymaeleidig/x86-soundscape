@@ -24,16 +24,20 @@ export interface AmbienceState {
   playing: boolean;
 }
 
+export const INITIAL_AMBIENCE_STATE: Readonly<AmbienceState> = {
+  sound: null,
+  volume: DEFAULT_VOLUME,
+  muted: false,
+  playing: false,
+};
+
 @Injectable({
   providedIn: 'root',
 })
 export class AmbienceService {
   private readonly sounds: Sound[] = ambienceSounds;
   private readonly currentState = signal<AmbienceState>({
-    sound: null,
-    volume: DEFAULT_VOLUME,
-    muted: false,
-    playing: false,
+    ...INITIAL_AMBIENCE_STATE,
   });
 
   /** The one value the Applet and the Menu read. */

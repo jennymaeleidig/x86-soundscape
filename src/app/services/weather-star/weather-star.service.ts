@@ -3,14 +3,17 @@ import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
 import { RETRO, WS4KP } from './weather-sources';
 import type { WeatherSource } from './weather-source.types';
 
+export const DEFAULT_WEATHER_APP = 'ws4kp';
+export const DEFAULT_WEATHER_LOCATION = 'Richmond, VA, USA';
+
 @Injectable({ providedIn: 'root' })
 export class WeatherStarService {
   private readonly sanitizer = inject(DomSanitizer);
 
   private readonly apps: WeatherSource[] = [WS4KP, RETRO];
 
-  readonly activeAppId = signal('ws4kp');
-  readonly location = signal('Richmond, VA, USA');
+  readonly activeAppId = signal(DEFAULT_WEATHER_APP);
+  readonly location = signal(DEFAULT_WEATHER_LOCATION);
 
   readonly activeApp = computed(
     () => this.apps.find((a) => a.id === this.activeAppId()) ?? WS4KP,
@@ -36,6 +39,9 @@ export class WeatherStarService {
   }
 
   setActiveApp(id: string): void {
+    if (!this.apps.some((app) => app.id === id)) {
+      throw new Error('Unknown Weather source "' + String(id) + '"');
+    }
     this.activeAppId.set(id);
   }
 

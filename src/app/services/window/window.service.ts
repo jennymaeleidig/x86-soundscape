@@ -1,26 +1,71 @@
-import { Injectable, inputBinding, outputBinding } from '@angular/core';
+import {
+  Injectable,
+  computed,
+  inputBinding,
+  outputBinding,
+  signal,
+  type WritableSignal,
+} from '@angular/core';
 import { MountService, type MountHandle } from '../mount/mount';
 import { WindowComponent } from '../../components/window/window.component';
 import { DesktopBounds } from './desktop-bounds';
 import { Options } from './window.options';
-import { type FeatureId } from '../feature/feature';
+import { FeatureId, externalFeatureId } from '../feature/feature';
+import {
+  suppliedBounds,
+  type WindowBounds,
+  type WindowGeometry,
+  type WindowSnapshot,
+} from './window.bounds';
 
-/** One open Window: what it was opened for, where it is mounted, and how it goes away. */
+/** One open Window: what it was opened for, where it is mounted, how it goes away, and its geometry. */
 interface OpenWindow {
   options: Options;
   mountedElement: HTMLElement;
   handle: MountHandle;
+  explicitBounds: WritableSignal<WindowBounds>;
+  measuredBounds: WritableSignal<WindowBounds>;
 }
+
+/** Rounding and subpixel layout can differ from an explicit bound by under a pixel. */
+const MEASUREMENT_ROUNDING_TOLERANCE = 1;
 
 /**
  * The Window host. It owns the cascade index, the at-most-one-Window-per-Feature
  * rule and the Active Window, and nothing else: membership of one ordered
  * collection *is* the open set, and the last entry *is* the Active Window, so
  * neither fact can drift from the other.
+ *
+ * It is also the source of truth for each open Window's geometry: explicit
+ * programmatic overrides (seeded by open and written by setBounds and manual
+ * drags and resizes) layered over measured live geometry (fed back by the
+ * Window itself).
  */
 @Injectable({ providedIn: 'root' })
 export class WindowService {
-  private readonly windows: OpenWindow[] = [];
+  private readonly openWindows = signal<readonly OpenWindow[]>([]);
+
+  /**
+   * The Active Window, or null when none is open: the last entry in the open
+   * set, derived from the same signal the collection is published through.
+   */
+  readonly activeWindow = computed<WindowSnapshot | null>(
+    () => this.state().at(-1) ?? null,
+  );
+
+  /** Every open Window, in open-set order, with its lowercase external id and resolved bounds. */
+  readonly state = computed<readonly WindowSnapshot[]>(() => {
+    const active = this.openWindows().at(-1);
+    return this.openWindows().map((open) => ({
+      id: externalFeatureId(open.options.id),
+      active: open === active,
+      bounds: this.effectiveBounds(open),
+    }));
+  });
+
+  private readonly activeFeatureId = computed<FeatureId | null>(
+    () => this.openWindows().at(-1)?.options.id ?? null,
+  );
 
   constructor(
     private readonly mount: MountService,
@@ -29,7 +74,7 @@ export class WindowService {
 
   /** How many Windows are open. The cascade offset depends on this and nothing else. */
   get openCount(): number {
-    return this.windows.length;
+    return this.openWindows().length;
   }
 
   /**
@@ -37,9 +82,15 @@ export class WindowService {
    * same move a title-bar press makes, so a second activation brings the
    * Window to the front rather than opening a second one. Raising the
    * already-active Window is the identity.
+   *
+   * Optional bounds seed explicit fields; absent fields leave the cascade and
+   * shape defaults untouched.
    */
-  open(options: Options): void {
+  open(options: Options, bounds?: WindowBounds): void {
     if (this.isOpen(options.id)) {
+      if (bounds !== undefined) {
+        this.setBounds(options.id, bounds);
+      }
       this.raise(options.id);
       return;
     }
@@ -55,23 +106,60 @@ export class WindowService {
     // the component's own element inside this one, because Angular clears the
     // element it is handed as a host.
     const mountedElement = document.createElement('div');
-    mountedElement.style.setProperty(
-      '--cascade-n',
-      String(this.windows.length),
-    );
+    mountedElement.style.setProperty('--cascade-n', String(this.openCount));
     target.append(mountedElement);
+
+    const explicitBounds = signal<WindowBounds>(suppliedBounds(bounds));
+    const measuredBounds = signal<WindowBounds>({});
+    const open: OpenWindow = {
+      options,
+      mountedElement,
+      handle: { destroy: () => undefined },
+      explicitBounds,
+      measuredBounds,
+    };
 
     const handle = this.mount.mount(WindowComponent, mountedElement, [
       inputBinding('title', () => options.title),
       inputBinding('shape', () => options.window.shape),
       inputBinding('height', () => options.window.height),
       inputBinding('content', () => options.window.content),
-      inputBinding('isActive', () => this.isActive(options.id)),
+      inputBinding('isActive', () => this.activeFeatureId() === options.id),
+      inputBinding('bounds', () => explicitBounds()),
       outputBinding('onActivate', () => this.raise(options.id)),
       outputBinding('onClose', () => this.close(options.id)),
+      outputBinding('onBoundsMeasured', (measured: WindowBounds) =>
+        this.reportMeasured(open, measured),
+      ),
+      outputBinding('onDragEnd', (position: { x: number; y: number }) =>
+        this.commitDrag(open, position),
+      ),
     ]);
+    open.handle = handle;
 
-    this.windows.push({ options, mountedElement, handle });
+    this.openWindows.update((windows) => [...windows, open]);
+  }
+
+  /** Sets the open Window's explicit bounds, merging absent fields from its geometry. */
+  setBounds(id: FeatureId, bounds: WindowBounds): void {
+    const open = this.find(id);
+    if (!open) return;
+
+    open.explicitBounds.update((current) => ({
+      ...current,
+      ...suppliedBounds(bounds),
+    }));
+  }
+
+  /**
+   * Reports every open Window in open-set order with its lowercase external id,
+   * active flag, and resolved desktop-relative bounds.
+   */
+  listWindows(): WindowSnapshot[] {
+    return this.state().map((window) => ({
+      ...window,
+      bounds: { ...window.bounds },
+    }));
   }
 
   /**
@@ -81,10 +169,12 @@ export class WindowService {
    * survivor, and closing the last Window leaves nothing active.
    */
   close(id: FeatureId): void {
-    const index = this.indexOf(id);
+    const windows = this.openWindows();
+    const index = windows.findIndex((open) => open.options.id === id);
     if (index < 0) return;
 
-    const [open] = this.windows.splice(index, 1);
+    const open = windows[index];
+    this.openWindows.set(windows.filter((_, at) => at !== index));
     open.handle.destroy();
     open.mountedElement.remove();
   }
@@ -95,23 +185,93 @@ export class WindowService {
    * already-active Window is the identity.
    */
   raise(id: FeatureId): void {
-    const index = this.indexOf(id);
-    if (index < 0 || index === this.windows.length - 1) return;
+    const windows = this.openWindows();
+    const index = windows.findIndex((open) => open.options.id === id);
+    if (index < 0 || index === windows.length - 1) return;
 
-    const [open] = this.windows.splice(index, 1);
-    this.windows.push(open);
+    const next = [...windows];
+    const [open] = next.splice(index, 1);
+    next.push(open);
+    this.openWindows.set(next);
   }
 
   /** Whether the Window belongs to the last entry, which is the Active Window. */
   isActive(id: FeatureId): boolean {
-    return this.windows.at(-1)?.options.id === id;
+    return this.activeFeatureId() === id;
+  }
+
+  private find(id: FeatureId): OpenWindow | undefined {
+    return this.openWindows().find((open) => open.options.id === id);
   }
 
   private isOpen(id: FeatureId): boolean {
-    return this.windows.some((open) => open.options.id === id);
+    return this.openWindows().some((open) => open.options.id === id);
   }
 
-  private indexOf(id: FeatureId): number {
-    return this.windows.findIndex((open) => open.options.id === id);
+  private effectiveBounds(open: OpenWindow): WindowGeometry {
+    const measured = open.measuredBounds();
+    const explicit = open.explicitBounds();
+    return {
+      x: explicit.x ?? measured.x ?? 0,
+      y: explicit.y ?? measured.y ?? 0,
+      w: explicit.w ?? measured.w ?? 0,
+      h: explicit.h ?? measured.h ?? 0,
+    };
+  }
+
+  /** Manual drags commit the observed final position into explicit bounds. */
+  private commitDrag(
+    open: OpenWindow,
+    position: { x: number; y: number },
+  ): void {
+    if (Number.isFinite(position.x) && Number.isFinite(position.y)) {
+      open.explicitBounds.update((current) => ({
+        ...current,
+        x: position.x,
+        y: position.y,
+      }));
+      open.measuredBounds.update((current) => ({
+        ...current,
+        ...position,
+      }));
+    }
+  }
+
+  /**
+   * The Window's live geometry feeds the measured record. The first automatic
+   * measurement is only a baseline and does not seed explicit bounds, so the
+   * cascade and shape defaults stay in charge. After that, a real manual
+   * resize moves the measurement past the rounding tolerance — including on a
+   * Window opened with no explicit size — and commits the new width/height
+   * into the explicit record so it survives later change detection. A
+   * difference within a pixel is measurement rounding (or subpixel layout)
+   * and keeps the programmatic explicit bound authoritative.
+   */
+  private reportMeasured(open: OpenWindow, measured: WindowBounds): void {
+    const previousMeasured = open.measuredBounds();
+    const nextMeasured = suppliedBounds(measured);
+    open.measuredBounds.update((current) => ({ ...current, ...nextMeasured }));
+
+    const explicit = open.explicitBounds();
+    const nextExplicit: WindowBounds = { ...explicit };
+    let changed = false;
+    for (const key of ['w', 'h'] as const) {
+      const value = nextMeasured[key];
+      if (value === undefined || !Number.isFinite(value) || value <= 0) {
+        continue;
+      }
+      const current = explicit[key];
+      const previous = previousMeasured[key];
+      const resized =
+        current !== undefined
+          ? Math.abs(value - current) >= MEASUREMENT_ROUNDING_TOLERANCE
+          : previous !== undefined &&
+            Math.abs(value - previous) >= MEASUREMENT_ROUNDING_TOLERANCE;
+      if (resized) {
+        nextExplicit[key] = value;
+        changed = true;
+      }
+    }
+    if (changed) open.explicitBounds.set(nextExplicit);
   }
 }

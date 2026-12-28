@@ -28,17 +28,49 @@ function stationPath(station: Station): string {
   return `${STATION_PREFIX}${station.slug}`;
 }
 
-function resolveStation(
-  pathname: string,
-  search: string,
-  hash: string,
+function stationBySlug(
+  slug: string,
   stations: readonly Station[],
 ): Station | undefined {
-  if (search !== '' || hash !== '' || !pathname.startsWith(STATION_PREFIX)) {
+  return stations.find((station) => station.slug === slug);
+}
+
+/** Resolves the Station named by a `/station/<slug>` pathname, ignoring query and hash. */
+export function stationFromPath(
+  pathname: string,
+  stations: readonly Station[],
+): Station | undefined {
+  if (!pathname.startsWith(STATION_PREFIX)) {
     return undefined;
   }
   const slug = pathname.slice(STATION_PREFIX.length);
-  return stations.find((station) => station.slug === slug);
+  return stationBySlug(slug, stations);
+}
+
+/** Resolves the Station named by a `?station=<slug>` query parameter. */
+export function stationFromQuery(
+  search: string,
+  stations: readonly Station[],
+): Station | undefined {
+  const slug = new URLSearchParams(search).get('station');
+  if (slug === null) {
+    return undefined;
+  }
+  return stationBySlug(slug, stations);
+}
+
+/**
+ * Resolves the Station a Station link names. A valid path slug wins over a
+ * valid `?station` query parameter; the query only acts as a fallback.
+ */
+export function resolveStationLink(
+  pathname: string,
+  search: string,
+  stations: readonly Station[],
+): Station | undefined {
+  return (
+    stationFromPath(pathname, stations) ?? stationFromQuery(search, stations)
+  );
 }
 
 /**
@@ -46,6 +78,9 @@ function resolveStation(
  * selection is presentation only — it never tunes — and a tune moves the
  * selection to the tuned Station; every selection-driven write replaces the
  * current history entry so clicking Stations never grows the Back stack.
+ * Query and hash are preserved across writes, and a valid initial Station
+ * link is left exactly as loaded until a selection change writes the
+ * canonical path.
  */
 export function wireStationLink(
   engine: StationLinkEngine,
@@ -54,12 +89,12 @@ export function wireStationLink(
 ): { unsubscribe(): void } {
   let applyingFromUrl = false;
 
-  const isBareRoot = (): boolean =>
-    url.pathname() === '/' && url.search() === '' && url.hash() === '';
+  const withCurrentSearchAndHash = (path: string): string =>
+    `${path}${url.search()}${url.hash()}`;
 
   const canonicalizeOffLink = (): void => {
-    if (!isBareRoot()) {
-      url.replace('/');
+    if (url.pathname() !== '/') {
+      url.replace(withCurrentSearchAndHash('/'));
     }
     applyingFromUrl = true;
     try {
@@ -70,12 +105,7 @@ export function wireStationLink(
   };
 
   const applyUrl = (): void => {
-    const station = resolveStation(
-      url.pathname(),
-      url.search(),
-      url.hash(),
-      stations,
-    );
+    const station = resolveStationLink(url.pathname(), url.search(), stations);
     if (station) {
       applyingFromUrl = true;
       try {
@@ -96,8 +126,8 @@ export function wireStationLink(
     }
     const station = engine.selectedStation();
     const path = station ? stationPath(station) : '/';
-    if (url.pathname() !== path || url.search() !== '' || url.hash() !== '') {
-      url.replace(path);
+    if (url.pathname() !== path) {
+      url.replace(withCurrentSearchAndHash(path));
     }
   });
 

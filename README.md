@@ -24,6 +24,34 @@ Deploy:
 
 Publishes to GitHub Pages at https://x86-soundscape.jenny-page.online/ (custom domain, served at root). `angular-cli-ghpages` writes the CNAME and uses `baseHref: "/"` — do not change it to a repo-subpath like `/x86-soundscape/`, or the site 404s.
 
+## Automation API
+
+`window.x86` exposes a synchronous automation surface for the desktop, including flat
+Window, Pop-up, radio and Webamp controls (`playRadio(slug?)`, `tuneStation(slug)`,
+`play`, `pause`, `stop`, `next`, `prev`, `reopenWinamp` and
+`setWinampLayout`). Mutations issued before the app is ready are queued and run in
+order; failures surface through `x86:error` events.
+Layout presets (`default`, `split`, `compact`) can be applied with
+`window.x86.applyPreset(name)` or on load with `?preset=`. A Station can be selected with
+`/station/<slug>` or `?station=<slug>` (a valid path slug wins), and `?autoplay=1` tunes
+the resolved Station after the preset is applied. Query parameters are preserved across
+Station selection changes.
+
+Nested namespaces control Ambience (`window.x86.ambience`), the Surfer
+(`window.x86.surfer`) and Weather (`window.x86.weather`). The same methods are
+available as `x86:command` actions using `namespace.method` paths, and
+`getState()` returns the complete JSON-serializable snapshot of the desktop,
+radio, Webamp, Ambience, Surfer and Weather state.
+
+### Browser autoplay limitation
+
+Webamp's internal media play swallows the browser's `NotAllowedError` and sets its
+player status to `PLAYING` regardless, so no rejection is observable through Webamp's
+public API. The automation layer does not reach into Webamp internals or claim to
+detect blocked playback. Programmatic `play` and `tuneStation` work when the browser
+allows autoplay — for example, Chromium launched with autoplay allowed
+(`--autoplay-policy=no-user-gesture-required`) or after a real Gesture.
+
 ## Credits and Shoutouts
 
 - [system.css](https://sakofchit.github.io/system.css/)

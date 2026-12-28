@@ -1,24 +1,30 @@
 <div
+  #frame
   class="window absolute"
+  [ngStyle]="frameStyles()"
   [ngClass]="[
-    isActive ? 'z-5' : 'z-0',
-    shape === 'text' ? 'w-[min(25%,90vw)] resize' : 'max-w-[90vw]'
+    isActive() ? 'z-5' : 'z-0',
+    shape() === 'text' ? 'w-[min(25%,90vw)] resize' : 'max-w-[90vw]',
+    hasExplicitWidth() ? 'explicit-width' : '',
   ]"
-  [style.height]="shape === 'text' ? height : null"
   cdkDragBoundary=".desktop-bounds"
   cdkDrag
+  (cdkDragEnded)="onDragEnded($event)"
 >
   <div
-    [ngClass]="isActive ? 'title-bar' : 'inactive-title-bar'"
+    [ngClass]="isActive() ? 'title-bar' : 'inactive-title-bar'"
     cdkDragHandle
     (mousedown)="onActivate.emit()"
   >
     <button aria-label="Close" class="close" (click)="onClose.emit()"></button>
-    <h1 class="title">{{ title }}</h1>
+    <h1 class="title">{{ title() }}</h1>
     <button aria-label="Resize" class="resize hidden"></button>
   </div>
   <div class="separator"></div>
-  <div class="window-pane text-sm" [ngClass]="shape === 'embed' ? '!p-px' : ''">
-    <ng-container *ngComponentOutlet="content" />
+  <div
+    class="window-pane text-sm"
+    [ngClass]="shape() === 'embed' ? '!p-px' : ''"
+  >
+    <ng-container *ngComponentOutlet="content()" />
   </div>
 </div>

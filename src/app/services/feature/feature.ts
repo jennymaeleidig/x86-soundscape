@@ -16,6 +16,11 @@ export enum FeatureId {
   Weather,
 }
 
+/** The external lowercase name automation uses for a Feature. */
+export function externalFeatureId(id: FeatureId): string {
+  return FeatureId[id].toLowerCase();
+}
+
 /** How a Feature's Applet looks: the icon it shows and, when it has one, its tooltip. */
 export interface FeatureAppearance {
   icon: string;

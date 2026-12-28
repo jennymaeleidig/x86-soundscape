@@ -1,6 +1,6 @@
 <div id="surfer" class="relative">
   <img class="w-full h-full object-contain" src="assets/images/macintosh.png" />
-  @let videoData = video() | async;
+  @let videoData = video();
   @if (videoData) {
     <div id="video-container" class="absolute z-10 inset-0">
       <div appCrt>
@@ -18,7 +18,7 @@
         <om-marquee [pauseOnHover]="false">
           <ng-template>
             <div
-              title="{{ getTooltip(videoData.title, videoData.uploader) }}"
+              [title]="tooltip()"
               class="item text-white w-full h-full text-nowrap"
             >
               Now Playing: <i>{{ videoData.title }}</i> by
@@ -86,7 +86,10 @@
       (change)="setAutoSurfInterval($event)"
     >
       @for (minutes of autoSurfIntervals; track minutes) {
-        <option [value]="minutes" [selected]="minutes === autoIntervalMinutes()">
+        <option
+          [value]="minutes"
+          [selected]="minutes === autoIntervalMinutes()"
+        >
           {{ minutes }} min
         </option>
       }

@@ -7,11 +7,17 @@
  * overflow never happened, and nothing scrolled until the window got an explicit
  * height (e.g. via the native resize handle). Make .window a real flex column and
  * let the pane fill the leftover space and scroll when it overflows.
+ *
+ * system.css also gives .window a 1rem margin. The host's explicit bounds are
+ * desktop-relative border-box pixels, so fold that margin (two element-spacing
+ * tokens) into the cascade offsets instead: the default placement is unchanged,
+ * while programmatic left/top and measured bounds refer to the same pixels.
  */
 .window {
   display: flex;
-  top: calc(var(--cascade-n, 0) * 4%);
-  left: calc(var(--cascade-n, 0) * 4%);
+  margin: 0;
+  top: calc(2 * var(--element-spacing) + var(--cascade-n, 0) * 4%);
+  left: calc(2 * var(--element-spacing) + var(--cascade-n, 0) * 4%);
 }
 
 .window-pane {
@@ -22,7 +28,16 @@
 }
 @media (max-width: 639px) {
   .window {
-    left: 0;
-    top: calc(var(--cascade-n, 0) * 8%);
+    left: calc(2 * var(--element-spacing));
+    top: calc(2 * var(--element-spacing) + var(--cascade-n, 0) * 8%);
   }
+}
+
+/*
+ * system.css gives .window min-width: 320px. Explicit programmatic bounds are
+ * the app's source of truth and a preset may resolve narrower than that, so
+ * release the library floor only when a width was supplied explicitly.
+ */
+.window.explicit-width {
+  min-width: 0;
 }

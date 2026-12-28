@@ -73,6 +73,36 @@ describe('WindowService', () => {
     expect(service.isActive(FeatureId.About)).toBe(true);
   });
 
+  it('opening an already-open Window with bounds merges them before raising it', () => {
+    service.open(optionsFor(FeatureId.About, 'About'), {
+      x: 12,
+      y: 34,
+      w: 320,
+      h: 240,
+    });
+    service.open(optionsFor(FeatureId.Weather, 'Weather'), {
+      x: 40,
+      y: 50,
+      w: 360,
+      h: 480,
+    });
+
+    service.open(optionsFor(FeatureId.About, 'About'), { x: 1, y: 2 });
+
+    expect(service.listWindows()).toEqual([
+      {
+        id: 'weather',
+        active: false,
+        bounds: { x: 40, y: 50, w: 360, h: 480 },
+      },
+      {
+        id: 'about',
+        active: true,
+        bounds: { x: 1, y: 2, w: 320, h: 240 },
+      },
+    ]);
+  });
+
   it('raising through open feeds the recency order, so closing the raised Window activates the survivor', () => {
     service.open(optionsFor(FeatureId.About, 'About'));
     service.open(optionsFor(FeatureId.Weather, 'Weather'));
@@ -185,5 +215,118 @@ describe('WindowService', () => {
 
     expect(service.openCount).toBe(1);
     expect(destroy).not.toHaveBeenCalled();
+  });
+
+  it('lists open Windows with lowercase ids, active flag and explicit bounds', () => {
+    service.open(optionsFor(FeatureId.About, 'About'), {
+      x: 12,
+      y: 34,
+      w: 320,
+      h: 240,
+    });
+    service.open(optionsFor(FeatureId.Weather, 'Weather'), {
+      x: 40,
+      y: 50,
+      w: 360,
+      h: 480,
+    });
+
+    expect(service.listWindows()).toEqual([
+      {
+        id: 'about',
+        active: false,
+        bounds: { x: 12, y: 34, w: 320, h: 240 },
+      },
+      {
+        id: 'weather',
+        active: true,
+        bounds: { x: 40, y: 50, w: 360, h: 480 },
+      },
+    ]);
+  });
+
+  it('seeds partial bounds on open and merges partial setBounds from current geometry', () => {
+    service.open(optionsFor(FeatureId.About, 'About'), {
+      x: 12,
+      y: 34,
+      w: 320,
+      h: 240,
+    });
+
+    service.setBounds(FeatureId.About, { w: 400 });
+    expect(service.listWindows()[0].bounds).toEqual({
+      x: 12,
+      y: 34,
+      w: 400,
+      h: 240,
+    });
+
+    service.setBounds(FeatureId.About, { x: 5, h: 260 });
+    expect(service.listWindows()[0].bounds).toEqual({
+      x: 5,
+      y: 34,
+      w: 400,
+      h: 260,
+    });
+  });
+
+  it('keeps opening with a partial bounds object to only the named fields', () => {
+    service.open(optionsFor(FeatureId.About, 'About'), { x: 12, w: 320 });
+
+    expect(service.listWindows()[0].bounds).toEqual({
+      x: 12,
+      y: 0,
+      w: 320,
+      h: 0,
+    });
+  });
+
+  it('treats setBounds on a closed Window as a no-op and does not leak bounds on reopen', () => {
+    service.setBounds(FeatureId.About, { x: 12 });
+
+    service.open(optionsFor(FeatureId.About, 'About'), { x: 12 });
+    service.close(FeatureId.About);
+    service.setBounds(FeatureId.About, { x: 99 });
+
+    expect(service.listWindows()).toEqual([]);
+
+    service.open(optionsFor(FeatureId.About, 'About'));
+    expect(service.listWindows()[0].bounds).toEqual({
+      x: 0,
+      y: 0,
+      w: 0,
+      h: 0,
+    });
+  });
+
+  it('publishes open and active Window state as readonly signals', () => {
+    service.open(optionsFor(FeatureId.About, 'About'), { x: 1, y: 2 });
+    service.open(optionsFor(FeatureId.Weather, 'Weather'), { x: 3, y: 4 });
+
+    expect(service.state()).toEqual([
+      {
+        id: 'about',
+        active: false,
+        bounds: { x: 1, y: 2, w: 0, h: 0 },
+      },
+      {
+        id: 'weather',
+        active: true,
+        bounds: { x: 3, y: 4, w: 0, h: 0 },
+      },
+    ]);
+    expect(service.activeWindow()?.id).toBe('weather');
+
+    service.raise(FeatureId.About);
+    expect(service.activeWindow()?.id).toBe('about');
+    expect(service.state().map((window) => [window.id, window.active])).toEqual(
+      [
+        ['weather', false],
+        ['about', true],
+      ],
+    );
+
+    service.close(FeatureId.About);
+    expect(service.activeWindow()?.id).toBe('weather');
   });
 });
