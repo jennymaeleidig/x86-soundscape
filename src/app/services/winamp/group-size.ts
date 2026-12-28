@@ -42,7 +42,7 @@ export interface GroupSize {
 }
 
 /** A window's rendered size, from the store's size increments and flags. */
-function pixelSize(
+export function windowPixelSize(
   window: WindowBox,
   doubled: boolean,
 ): { width: number; height: number } {
@@ -74,7 +74,7 @@ export function groupSize(
   let right = -Infinity;
   let bottom = -Infinity;
   for (const window of open) {
-    const { width, height } = pixelSize(window, doubled);
+    const { width, height } = windowPixelSize(window, doubled);
     left = Math.min(left, window.position.x);
     top = Math.min(top, window.position.y);
     right = Math.max(right, window.position.x + width);

@@ -24,6 +24,23 @@ Deploy:
 
 Publishes to GitHub Pages at https://x86-soundscape.jenny-page.online/ (custom domain, served at root). `angular-cli-ghpages` writes the CNAME and uses `baseHref: "/"` — do not change it to a repo-subpath like `/x86-soundscape/`, or the site 404s.
 
+## Automation API
+
+`window.x86` exposes a synchronous automation surface for the desktop, including flat
+Window, Pop-up, radio and Webamp controls (`playRadio(slug?)`, `tuneStation(slug)`,
+`play`, `pause`, `stop`, `next`, `prev`, `reopenWinamp` and
+`setWinampLayout`). Mutations issued before the app is ready are queued and run in
+order; failures surface through `x86:error` events.
+
+### Browser autoplay limitation
+
+Webamp's internal media play swallows the browser's `NotAllowedError` and sets its
+player status to `PLAYING` regardless, so no rejection is observable through Webamp's
+public API. The automation layer does not reach into Webamp internals or claim to
+detect blocked playback. Programmatic `play` and `tuneStation` work when the browser
+allows autoplay — for example, Chromium launched with autoplay allowed
+(`--autoplay-policy=no-user-gesture-required`) or after a real Gesture.
+
 ## Credits and Shoutouts
 
 - [system.css](https://sakofchit.github.io/system.css/)

@@ -7,8 +7,32 @@ import { drainMicrotasks } from '../../../testing/flush';
 import { AutomationService } from './automation.service';
 import { DesktopBounds } from '../window/desktop-bounds';
 import { MountService } from '../mount/mount';
-import { WinampService } from '../winamp/winamp.service';
+import {
+  WinampService,
+  type WinampStateSnapshot,
+} from '../winamp/winamp.service';
 import { AmbienceService } from '../ambience/ambience';
+import { defaultWinampWindows } from '../winamp/layout';
+
+function winampMock() {
+  return {
+    reopenWinamp: vi.fn(),
+    playRadio: vi.fn(),
+    tuneStation: vi.fn(),
+    play: vi.fn(),
+    pause: vi.fn(),
+    stop: vi.fn(),
+    next: vi.fn(),
+    prev: vi.fn(),
+    setWinampLayout: vi.fn(),
+    getState: vi.fn((): WinampStateSnapshot => ({
+      playbackState: 'none',
+      currentStation: null,
+      selectedStation: null,
+      winampWindows: defaultWinampWindows(),
+    })),
+  };
+}
 
 describe('AutomationService', () => {
   let mount: Mock;
@@ -27,7 +51,7 @@ describe('AutomationService', () => {
         { provide: DesktopBounds, useValue: { element: desktop } },
         {
           provide: WinampService,
-          useValue: { reopenWinamp: vi.fn(), playRadio: vi.fn() },
+          useValue: winampMock(),
         },
         {
           provide: AmbienceService,
@@ -106,7 +130,7 @@ describe('AutomationService window commands and initialisation', () => {
         { provide: DesktopBounds, useValue: { element: desktop } },
         {
           provide: WinampService,
-          useValue: { reopenWinamp: vi.fn(), playRadio: vi.fn() },
+          useValue: winampMock(),
         },
         {
           provide: AmbienceService,
@@ -205,7 +229,7 @@ describe('AutomationService Pop-up commands', () => {
         { provide: DesktopBounds, useValue: { element: desktop } },
         {
           provide: WinampService,
-          useValue: { reopenWinamp: vi.fn(), playRadio: vi.fn() },
+          useValue: winampMock(),
         },
         {
           provide: AmbienceService,
@@ -285,7 +309,7 @@ describe('AutomationService validation and command bus', () => {
         { provide: DesktopBounds, useValue: { element: desktop } },
         {
           provide: WinampService,
-          useValue: { reopenWinamp: vi.fn(), playRadio: vi.fn() },
+          useValue: winampMock(),
         },
         {
           provide: AmbienceService,
@@ -482,5 +506,251 @@ describe('AutomationService validation and command bus', () => {
     expect(window.x86).toBeUndefined();
     expect(() => command('open', ['about'])).not.toThrow();
     expect(desktop.childElementCount).toBe(0);
+  });
+});
+
+describe('AutomationService radio and Webamp commands', () => {
+  let mount: Mock;
+  let desktop: HTMLDivElement;
+  let appRef: ApplicationRef;
+  let winamp: ReturnType<typeof winampMock>;
+
+  const becomeReady = async () => {
+    appRef.tick();
+    await drainMicrotasks();
+  };
+
+  const command = (action: string, args: unknown[] = []) =>
+    window.dispatchEvent(
+      new CustomEvent('x86:command', { detail: { action, args } }),
+    );
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/');
+    desktop = document.createElement('div');
+    desktop.className = 'desktop-bounds';
+    document.body.append(desktop);
+    mount = vi.fn(() => ({ destroy: vi.fn() }));
+    winamp = winampMock();
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: MountService, useValue: { mount } },
+        { provide: DesktopBounds, useValue: { element: desktop } },
+        { provide: WinampService, useValue: winamp },
+        {
+          provide: AmbienceService,
+          useValue: { togglePlayback: vi.fn() },
+        },
+      ],
+    });
+    TestBed.inject(AutomationService);
+    appRef = TestBed.inject(ApplicationRef);
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    Reflect.deleteProperty(window, 'x86');
+    desktop.remove();
+    window.history.replaceState(null, '', '/');
+    vi.restoreAllMocks();
+  });
+
+  it('exposes flat radio and layout methods and delegates each call', async () => {
+    await becomeReady();
+
+    window.x86.playRadio();
+    window.x86.playRadio('soma-fm-groove-salad');
+    window.x86.tuneStation('locafm-ambient');
+    window.x86.play();
+    window.x86.pause();
+    window.x86.stop();
+    window.x86.next();
+    window.x86.prev();
+    window.x86.reopenWinamp();
+    window.x86.setWinampLayout('center');
+    window.x86.setWinampLayout({ main: { x: 5, y: 6 } });
+
+    expect(winamp.playRadio).toHaveBeenNthCalledWith(1, undefined);
+    expect(winamp.playRadio).toHaveBeenNthCalledWith(2, 'soma-fm-groove-salad');
+    expect(winamp.tuneStation).toHaveBeenCalledWith('locafm-ambient');
+    expect(winamp.play).toHaveBeenCalledOnce();
+    expect(winamp.pause).toHaveBeenCalledOnce();
+    expect(winamp.stop).toHaveBeenCalledOnce();
+    expect(winamp.next).toHaveBeenCalledOnce();
+    expect(winamp.prev).toHaveBeenCalledOnce();
+    expect(winamp.reopenWinamp).toHaveBeenCalledOnce();
+    expect(winamp.setWinampLayout).toHaveBeenNthCalledWith(1, 'center');
+    expect(winamp.setWinampLayout).toHaveBeenNthCalledWith(2, {
+      main: { x: 5, y: 6 },
+    });
+  });
+
+  it('ticks after each post-ready radio and layout mutation', async () => {
+    await becomeReady();
+    const tick = vi.spyOn(appRef, 'tick').mockImplementation(() => {});
+
+    window.x86.playRadio();
+    window.x86.tuneStation('locafm-ambient');
+    window.x86.play();
+    window.x86.pause();
+    window.x86.stop();
+    window.x86.next();
+    window.x86.prev();
+    window.x86.reopenWinamp();
+    window.x86.setWinampLayout('top-left');
+
+    expect(tick).toHaveBeenCalledTimes(9);
+  });
+
+  it('mirrors flat x86:command action names for radio and layout', async () => {
+    await becomeReady();
+
+    command('playRadio');
+    command('playRadio', ['locafm-ambient']);
+    command('tuneStation', ['locafm-ambient']);
+    command('play');
+    command('pause');
+    command('stop');
+    command('next');
+    command('prev');
+    command('reopenWinamp');
+    command('setWinampLayout', ['center']);
+    command('setWinampLayout', [{ main: { x: 7, y: 8 } }]);
+
+    expect(winamp.playRadio).toHaveBeenNthCalledWith(1, undefined);
+    expect(winamp.playRadio).toHaveBeenNthCalledWith(2, 'locafm-ambient');
+    expect(winamp.tuneStation).toHaveBeenCalledWith('locafm-ambient');
+    expect(winamp.play).toHaveBeenCalledOnce();
+    expect(winamp.pause).toHaveBeenCalledOnce();
+    expect(winamp.stop).toHaveBeenCalledOnce();
+    expect(winamp.next).toHaveBeenCalledOnce();
+    expect(winamp.prev).toHaveBeenCalledOnce();
+    expect(winamp.reopenWinamp).toHaveBeenCalledOnce();
+    expect(winamp.setWinampLayout).toHaveBeenNthCalledWith(1, 'center');
+    expect(winamp.setWinampLayout).toHaveBeenNthCalledWith(2, {
+      main: { x: 7, y: 8 },
+    });
+  });
+
+  it('queues radio and Webamp mutations before ready and runs them in order', async () => {
+    const order: string[] = [];
+    winamp.tuneStation.mockImplementation(() => order.push('tune'));
+    winamp.setWinampLayout.mockImplementation(() => order.push('layout'));
+
+    window.x86.tuneStation('locafm-ambient');
+    window.x86.setWinampLayout('top-left');
+    window.x86.open('about');
+
+    expect(winamp.tuneStation).not.toHaveBeenCalled();
+    expect(winamp.setWinampLayout).not.toHaveBeenCalled();
+    expect(window.x86.getState().ready).toBe(false);
+
+    await becomeReady();
+
+    expect(order).toEqual(['tune', 'layout']);
+    expect(window.x86.listWindows().map((w) => w.id)).toEqual(['about']);
+  });
+
+  it('reports queued radio and layout failures through x86:error and continues', async () => {
+    const errors: { action: string; message: string }[] = [];
+    window.addEventListener('x86:error', (event) => {
+      errors.push((event as CustomEvent).detail);
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    winamp.tuneStation.mockImplementation(() => {
+      throw new Error('Unknown Station slug "nope"');
+    });
+    winamp.setWinampLayout.mockImplementation(() => {
+      throw new Error('Unknown Winamp layout "nope"');
+    });
+
+    window.x86.tuneStation('nope');
+    window.x86.setWinampLayout('nope' as never);
+    window.x86.play();
+
+    await becomeReady();
+
+    expect(errors).toEqual([
+      { action: 'tuneStation', message: 'Unknown Station slug "nope"' },
+      { action: 'setWinampLayout', message: 'Unknown Winamp layout "nope"' },
+    ]);
+    expect(winamp.play).toHaveBeenCalledOnce();
+  });
+
+  it('throws synchronously from direct post-ready calls while x86:command reports via x86:error', async () => {
+    const errors: { action: string; message: string }[] = [];
+    window.addEventListener('x86:error', (event) => {
+      errors.push((event as CustomEvent).detail);
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await becomeReady();
+    winamp.tuneStation.mockImplementation(() => {
+      throw new Error('Unknown Station slug "nope"');
+    });
+    winamp.setWinampLayout.mockImplementation(() => {
+      throw new Error('Winamp mount is missing or not rendered');
+    });
+
+    expect(() => window.x86.tuneStation('nope')).toThrow(
+      /Unknown Station slug "nope"/,
+    );
+    expect(() => window.x86.setWinampLayout('center')).toThrow(
+      /Winamp mount is missing or not rendered/,
+    );
+    expect(() => command('tuneStation', ['nope'])).not.toThrow();
+    expect(() => command('setWinampLayout', ['center'])).not.toThrow();
+
+    expect(errors).toEqual([
+      { action: 'tuneStation', message: 'Unknown Station slug "nope"' },
+      {
+        action: 'setWinampLayout',
+        message: 'Winamp mount is missing or not rendered',
+      },
+    ]);
+  });
+
+  it('maps the Winamp service snapshot into radio and winampWindows when ready', async () => {
+    const current = {
+      url: 'https://one',
+      slug: 'one',
+      metaData: { artist: 'A', title: 'B' },
+    };
+    const selected = {
+      url: 'https://two',
+      slug: 'two',
+      metaData: { artist: 'C', title: 'D' },
+    };
+    const winampWindows = defaultWinampWindows();
+    winampWindows.main = {
+      open: true,
+      position: { x: 1, y: 2 },
+      size: [3, 4],
+      shade: true,
+    };
+    winamp.getState.mockReturnValue({
+      playbackState: 'paused',
+      currentStation: current,
+      selectedStation: selected,
+      winampWindows,
+    });
+
+    expect(winamp.getState).not.toHaveBeenCalled();
+    expect(window.x86.getState().radio).toEqual({
+      playbackState: 'none',
+      currentStation: null,
+      selectedStation: null,
+    });
+
+    await becomeReady();
+
+    const state = window.x86.getState();
+    expect(winamp.getState).toHaveBeenCalled();
+    expect(state.radio).toEqual({
+      playbackState: 'paused',
+      currentStation: current,
+      selectedStation: selected,
+    });
+    expect(state.winampWindows).toEqual(winampWindows);
   });
 });
