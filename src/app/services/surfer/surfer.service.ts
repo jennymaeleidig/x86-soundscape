@@ -1,0 +1,163 @@
+import { Injectable, OnDestroy, computed, inject, signal } from '@angular/core';
+import { type Subscription, retry } from 'rxjs';
+import { ArchiveService, type Video } from '../archive/archive.service';
+import { CHANNELS, type Channel } from '../archive/channels';
+
+// Re-export the archive service's Video shape under the Surfer's domain name.
+export type VideoData = Video;
+
+/** Preset auto-surf cadences, in minutes. */
+export const AUTO_SURF_INTERVALS = [1, 5, 10, 15, 30] as const;
+
+export type AutoSurfInterval = (typeof AUTO_SURF_INTERVALS)[number];
+
+const DEFAULT_AUTO_SURF_INTERVAL: AutoSurfInterval = 5;
+
+const isAutoSurfInterval = (value: number): value is AutoSurfInterval =>
+  AUTO_SURF_INTERVALS.some((preset) => preset === value);
+
+interface SurferState {
+  channel: Channel;
+  video: VideoData | null;
+  loading: boolean;
+  autoSurf: boolean;
+  intervalMinutes: AutoSurfInterval;
+}
+
+@Injectable({
+  providedIn: 'root',
+})
+export class SurferService implements OnDestroy {
+  private readonly stateSignal = signal<SurferState>({
+    channel: CHANNELS[0],
+    video: null,
+    loading: false,
+    autoSurf: false,
+    intervalMinutes: DEFAULT_AUTO_SURF_INTERVAL,
+  });
+
+  // The Surfer holds the Channel itself — no index beside it — so the label
+  // it prints is the Channel it is showing and cannot go stale.
+  readonly currentChannel = computed(() => this.stateSignal().channel);
+
+  readonly video = computed(() => this.stateSignal().video);
+
+  readonly videoUrl = computed(() => this.video()?.url ?? null);
+
+  readonly loading = computed(() => this.stateSignal().loading);
+
+  readonly autoSurf = computed(() => this.stateSignal().autoSurf);
+
+  readonly intervalMinutes = computed(() => this.stateSignal().intervalMinutes);
+
+  private readonly archive = inject(ArchiveService);
+
+  private fetchSubscription: Subscription | undefined;
+
+  private autoSurfTimer: ReturnType<typeof setTimeout> | undefined;
+
+  private started = false;
+
+  /**
+   * The Surfer Window's init hook: the first Window open starts the lazy
+   * archive fetch; reopening an existing Window only binds to held state.
+   */
+  init() {
+    if (this.started) return;
+    this.started = true;
+    this.startFetch();
+  }
+
+  /** Advances the Channel and starts a fresh fetch, resetting auto-surf's countdown. */
+  next() {
+    const index = CHANNELS.indexOf(this.currentChannel());
+    const channel = CHANNELS[(index + 1) % CHANNELS.length];
+    this.started = true;
+    this.stateSignal.update((state) => ({ ...state, channel }));
+    this.startFetch();
+    this.syncAutoSurfTimer();
+  }
+
+  toggleAutoSurf() {
+    this.stateSignal.update((state) => ({
+      ...state,
+      autoSurf: !state.autoSurf,
+    }));
+    this.syncAutoSurfTimer();
+  }
+
+  setInterval(minutes: number) {
+    if (!isAutoSurfInterval(minutes)) {
+      throw new RangeError(
+        `Unsupported auto-surf interval ${String(minutes)}. ` +
+          `Expected one of ${AUTO_SURF_INTERVALS.join(', ')} minutes.`,
+      );
+    }
+    this.stateSignal.update((state) => ({
+      ...state,
+      intervalMinutes: minutes,
+    }));
+    this.syncAutoSurfTimer();
+  }
+
+  ngOnDestroy() {
+    this.fetchSubscription?.unsubscribe();
+    this.fetchSubscription = undefined;
+    this.clearAutoSurfTimer();
+  }
+
+  private startFetch() {
+    this.fetchSubscription?.unsubscribe();
+    const channel = this.currentChannel();
+    this.stateSignal.update((state) => ({
+      ...state,
+      video: null,
+      loading: true,
+    }));
+    // Fetch a random video directly from archive.org via ArchiveService.
+    // retry(5) handles transient network failures; degenerate-page retries
+    // are absorbed inside the service (up to 3 page attempts).
+    this.fetchSubscription = this.archive
+      .randomVideo(channel)
+      .pipe(retry(5))
+      .subscribe({
+        next: (video) => {
+          this.stateSignal.update((state) => ({
+            ...state,
+            video,
+            loading: false,
+          }));
+        },
+        error: () => {
+          this.stateSignal.update((state) => ({
+            ...state,
+            video: null,
+            loading: false,
+          }));
+        },
+      });
+  }
+
+  private syncAutoSurfTimer() {
+    if (!this.stateSignal().autoSurf) {
+      this.clearAutoSurfTimer();
+      return;
+    }
+    this.scheduleAutoSurf();
+  }
+
+  private scheduleAutoSurf() {
+    this.clearAutoSurfTimer();
+    this.autoSurfTimer = setTimeout(() => {
+      this.autoSurfTimer = undefined;
+      if (!this.stateSignal().autoSurf) return;
+      this.next();
+    }, this.intervalMinutes() * 60_000);
+  }
+
+  private clearAutoSurfTimer() {
+    if (this.autoSurfTimer === undefined) return;
+    clearTimeout(this.autoSurfTimer);
+    this.autoSurfTimer = undefined;
+  }
+}

@@ -4,9 +4,8 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
-import { type Observable, firstValueFrom } from 'rxjs';
 
-import { SurferComponent, type VideoData } from './surfer.component';
+import { SurferComponent } from './surfer.component';
 import { flushOneVideo, SEARCH_URL } from '../../../testing/archive-http';
 import { CHANNELS } from '../../services/archive/channels';
 import { drainMicrotasks, withFakeTimers } from '../../../testing/flush';
@@ -46,7 +45,7 @@ describe('SurferComponent', () => {
   const loadInitialVideo = async () => {
     fixture.detectChanges();
     flushOneVideo(httpMock);
-    await fixture.whenStable();
+    await drainMicrotasks();
     fixture.detectChanges();
   };
 
@@ -80,7 +79,7 @@ describe('SurferComponent', () => {
     ).toEqual(['1 min', '5 min', '10 min', '15 min', '30 min']);
 
     flushOneVideo(httpMock);
-    await fixture.whenStable();
+    await drainMicrotasks();
     fixture.detectChanges();
 
     expect(surfButton().disabled).toBe(false);
@@ -195,7 +194,7 @@ describe('SurferComponent', () => {
     });
   });
 
-  it('clears a pending auto surf when the Visualizer is destroyed', async () => {
+  it('keeps auto surf running while the Visualizer is closed and advances on the next tick', async () => {
     await loadInitialVideo();
 
     await withFakeTimers(async () => {
@@ -203,9 +202,12 @@ describe('SurferComponent', () => {
       fixture.detectChanges();
       fixture.destroy();
 
-      vi.advanceTimersByTime(30 * 60_000);
+      vi.advanceTimersByTime(5 * 60_000);
       await drainMicrotasks();
-      httpMock.expectNone((r) => r.url === SEARCH_URL);
+      expect(component.currentChannel().name).toBe('VHS Vault');
+
+      flushOneVideo(httpMock);
+      await drainMicrotasks();
     });
   });
 
@@ -244,23 +246,54 @@ describe('SurferComponent', () => {
     });
   });
 
-  it('walks the Surfer cycle in list order, wraps, and shows the held Channel name', async () => {
-    // The template's async pipe sits inside the marquee's ng-template, which
-    // jsdom never renders — subscribe to the stream the way the template does.
-    const settle = (video: Observable<VideoData> | null) =>
-      video ? firstValueFrom(video) : Promise.resolve(null);
+  it('preserves Channel, video, auto-surf flag, and interval across Window close and reopen', async () => {
+    await loadInitialVideo();
 
+    await withFakeTimers(async () => {
+      chooseInterval('15');
+      autoToggle()!.click();
+      fixture.detectChanges();
+      expect(autoToggle()!.getAttribute('aria-pressed')).toBe('true');
+      const heldChannel = component.currentChannel();
+      const heldVideo = component.video();
+      expect(heldVideo).not.toBeNull();
+
+      fixture.destroy();
+
+      const reopened = TestBed.createComponent(SurferComponent);
+      const reopenedComponent = reopened.componentInstance;
+      reopened.detectChanges();
+      await drainMicrotasks();
+
+      httpMock.expectNone((r) => r.url === SEARCH_URL);
+      expect(reopenedComponent.currentChannel()).toEqual(heldChannel);
+      expect(reopenedComponent.video()).toBe(heldVideo);
+      expect(reopenedComponent.autoSurf()).toBe(true);
+      expect(reopenedComponent.autoIntervalMinutes()).toBe(15);
+
+      const reopenedToggle = reopened.nativeElement.querySelector(
+        'button.auto-surf-toggle',
+      ) as HTMLButtonElement;
+      const reopenedSelect = reopened.nativeElement.querySelector(
+        'select.auto-surf-interval',
+      ) as HTMLSelectElement;
+      expect(reopenedToggle.getAttribute('aria-pressed')).toBe('true');
+      expect(reopenedSelect.value).toBe('15');
+
+      reopened.destroy();
+    });
+  });
+
+  it('walks the Surfer cycle in list order, wraps, and shows the held Channel name', async () => {
     component.ngOnInit();
-    const playing = settle(component.video());
     flushOneVideo(httpMock);
-    await playing;
+    await drainMicrotasks();
 
     const names = [component.currentChannel().name];
     for (let step = 0; step < 5; step++) {
       component.changeChannel();
-      const next = settle(component.video());
       flushOneVideo(httpMock);
-      await next;
+      await drainMicrotasks();
       names.push(component.currentChannel().name);
     }
 
@@ -289,7 +322,7 @@ describe('SurferComponent', () => {
     expect(loading.querySelector('img')).not.toBeNull();
 
     flushOneVideo(httpMock);
-    await fixture.whenStable();
+    await drainMicrotasks();
     fixture.detectChanges();
 
     const wrapper = fixture.nativeElement.querySelector('[appcrt]');
