@@ -2,22 +2,21 @@ import type { Station } from '../../data/stations';
 import type { Channel } from '../archive/channels';
 import type { Sound } from '../ambience/sounds';
 import type { PlaybackState } from '../winamp/playback-state';
+import type {
+  WinampLayout,
+  WinampWindowId,
+  WinampWindowState,
+  WinampWindowsState,
+} from '../winamp/layout';
 import type { WindowBounds, WindowSnapshot } from '../window/window.bounds';
 
 export type { WindowBounds, WindowSnapshot };
-
-/** The four Webamp windows automation addresses by id. */
-export type WinampWindowId = 'main' | 'playlist' | 'equalizer' | 'milkdrop';
-
-/** One Webamp window as the store publishes it. */
-export interface WinampWindowState {
-  open: boolean;
-  position: { x: number; y: number };
-  size: [number, number];
-  shade: boolean;
-}
-
-export type WinampWindowsState = Record<WinampWindowId, WinampWindowState>;
+export type {
+  WinampLayout,
+  WinampWindowId,
+  WinampWindowState,
+  WinampWindowsState,
+};
 
 export interface RadioState {
   playbackState: PlaybackState;
@@ -65,6 +64,15 @@ export interface X86AutomationApi {
   listWindows(): WindowSnapshot[];
   openPopUp(id: string): void;
   closePopUp(): void;
+  playRadio(slug?: string): void;
+  tuneStation(slug: string): void;
+  play(): void;
+  pause(): void;
+  stop(): void;
+  next(): void;
+  prev(): void;
+  reopenWinamp(): void;
+  setWinampLayout(layout: WinampLayout): void;
   getState(): AutomationState;
 }
 

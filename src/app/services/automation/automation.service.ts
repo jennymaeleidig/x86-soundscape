@@ -10,24 +10,16 @@ import { FeatureId, type Feature } from '../feature/feature';
 import { PopUpService } from '../pop-up/pop-up.service';
 import { POP_UP_VIEWS } from '../pop-up/pop-up.shapes';
 import { WindowService } from '../window/window.service';
-import type {
-  AutomationState,
-  WinampWindowId,
-  WinampWindowsState,
-  X86AutomationApi,
-} from './automation.types';
+import { WinampService } from '../winamp/winamp.service';
+import { defaultWinampWindows } from '../winamp/layout';
+import type { WinampLayout } from '../winamp/layout';
+import type { AutomationState, X86AutomationApi } from './automation.types';
 import type { WindowBounds, WindowSnapshot } from '../window/window.bounds';
 
 const DEFAULT_VOLUME = 0.5;
 const DEFAULT_SURF_INTERVAL = 5;
 const DEFAULT_WEATHER_APP = 'ws4kp';
 const DEFAULT_WEATHER_LOCATION = 'Richmond, VA, USA';
-const WINAMP_WINDOW_IDS: readonly WinampWindowId[] = [
-  'main',
-  'playlist',
-  'equalizer',
-  'milkdrop',
-];
 const BOUNDS_KEYS = ['x', 'y', 'w', 'h'] as const;
 
 interface QueuedMutation {
@@ -38,20 +30,6 @@ interface QueuedMutation {
 interface ActionEntry {
   read: boolean;
   invoke: (args: unknown[]) => unknown;
-}
-
-function defaultWinampWindows(): WinampWindowsState {
-  return Object.fromEntries(
-    WINAMP_WINDOW_IDS.map((id) => [
-      id,
-      {
-        open: false,
-        position: { x: 0, y: 0 },
-        size: [0, 0],
-        shade: false,
-      },
-    ]),
-  ) as WinampWindowsState;
 }
 
 function featureName(id: FeatureId): string {
@@ -131,6 +109,7 @@ export class AutomationService implements OnDestroy {
     private readonly windows: WindowService,
     private readonly popUps: PopUpService,
     private readonly features: FeatureRegistry,
+    private readonly winamp: WinampService,
   ) {
     this.api = {
       open: (id, bounds) => this.open(id, bounds),
@@ -140,6 +119,15 @@ export class AutomationService implements OnDestroy {
       listWindows: () => this.listWindows(),
       openPopUp: (id) => this.openPopUp(id),
       closePopUp: () => this.closePopUp(),
+      playRadio: (slug) => this.playRadio(slug),
+      tuneStation: (slug) => this.tuneStation(slug),
+      play: () => this.play(),
+      pause: () => this.pause(),
+      stop: () => this.stop(),
+      next: () => this.next(),
+      prev: () => this.prev(),
+      reopenWinamp: () => this.reopenWinamp(),
+      setWinampLayout: (layout) => this.setWinampLayout(layout),
       getState: () => this.getState(),
     };
 
@@ -156,6 +144,21 @@ export class AutomationService implements OnDestroy {
       this.openPopUp(args[0] as string),
     );
     this.registerCommand('closePopUp', () => this.closePopUp());
+    this.registerCommand('playRadio', (args) =>
+      this.playRadio(args[0] as string | undefined),
+    );
+    this.registerCommand('tuneStation', (args) =>
+      this.tuneStation(args[0] as string),
+    );
+    this.registerCommand('play', () => this.play());
+    this.registerCommand('pause', () => this.pause());
+    this.registerCommand('stop', () => this.stop());
+    this.registerCommand('next', () => this.next());
+    this.registerCommand('prev', () => this.prev());
+    this.registerCommand('reopenWinamp', () => this.reopenWinamp());
+    this.registerCommand('setWinampLayout', (args) =>
+      this.setWinampLayout(args[0] as WinampLayout),
+    );
     this.registerRead('getState', () => this.getState());
 
     window.x86 = this.api;
@@ -225,17 +228,78 @@ export class AutomationService implements OnDestroy {
     });
   }
 
+  playRadio(slug?: string): void {
+    this.mutate('playRadio', () => {
+      this.winamp.playRadio(slug);
+    });
+  }
+
+  tuneStation(slug: string): void {
+    this.mutate('tuneStation', () => {
+      this.winamp.tuneStation(slug);
+    });
+  }
+
+  play(): void {
+    this.mutate('play', () => {
+      this.winamp.play();
+    });
+  }
+
+  pause(): void {
+    this.mutate('pause', () => {
+      this.winamp.pause();
+    });
+  }
+
+  stop(): void {
+    this.mutate('stop', () => {
+      this.winamp.stop();
+    });
+  }
+
+  next(): void {
+    this.mutate('next', () => {
+      this.winamp.next();
+    });
+  }
+
+  prev(): void {
+    this.mutate('prev', () => {
+      this.winamp.prev();
+    });
+  }
+
+  reopenWinamp(): void {
+    this.mutate('reopenWinamp', () => {
+      this.winamp.reopenWinamp();
+    });
+  }
+
+  setWinampLayout(layout: WinampLayout): void {
+    this.mutate('setWinampLayout', () => {
+      this.winamp.setWinampLayout(layout);
+    });
+  }
+
   getState(): AutomationState {
+    const winamp = this.ready ? this.winamp.getState() : null;
     return {
       ready: this.ready,
       windows: this.listWindows(),
       popUp: this.ready ? this.activePopUpId() : null,
-      radio: {
-        playbackState: 'none',
-        currentStation: null,
-        selectedStation: null,
-      },
-      winampWindows: defaultWinampWindows(),
+      radio: winamp
+        ? {
+            playbackState: winamp.playbackState,
+            currentStation: winamp.currentStation,
+            selectedStation: winamp.selectedStation,
+          }
+        : {
+            playbackState: 'none',
+            currentStation: null,
+            selectedStation: null,
+          },
+      winampWindows: winamp ? winamp.winampWindows : defaultWinampWindows(),
       ambience: {
         sound: null,
         volume: DEFAULT_VOLUME,
