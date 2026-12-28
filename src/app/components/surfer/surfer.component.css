@@ -124,16 +124,28 @@
 }
 
 /*
- * system.css styles disabled .btn with a white field and has no disabled
- * select rule. Both controls keep their flat field and only grey their type.
+ * system.css styles disabled .btn with a white field at higher specificity
+ * than the base slot rule, carrying its own border, min-size, padding and
+ * type that resize the controls while loading, and has no disabled select
+ * rule. Both controls keep their flat field and slot geometry and only grey
+ * their type.
  */
 .auto-surf-toggle:disabled,
 .auto-surf-interval:disabled {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: 3cqw;
+  padding: 0 var(--grouped-element-spacing);
   color: var(--disabled);
   border: 0;
   border-image: none;
   border-radius: 0;
   box-shadow: none;
+  font-family: Chicago_12;
+  font-size: 2.1cqw;
+  line-height: 3cqw;
   cursor: default;
 }
 
