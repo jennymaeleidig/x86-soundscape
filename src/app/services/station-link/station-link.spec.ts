@@ -90,9 +90,8 @@ class DrivenEngine implements StationLinkEngine {
   }
 
   /** Several rows highlighted; the engine names the most recently acted-on. */
-  selectMany(stations: Station[], mostRecent: Station): void {
+  selectMany(mostRecent: Station): void {
     this.selection = mostRecent;
-    void stations;
     this.notifySelection();
   }
 
@@ -175,7 +174,7 @@ describe('Station link wiring', () => {
     const url = new RecordingUrl('/');
     wireStationLink(engine, url, Stations.stations);
 
-    engine.selectMany([first, second, third], second);
+    engine.selectMany(second);
     expect(url.pathname()).toBe(stationLink(second));
   });
 

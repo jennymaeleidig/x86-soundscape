@@ -325,6 +325,17 @@ describe('WinampService transport commands', () => {
     expect(engine.currentUrl()).toBe(target.url);
   });
 
+  it('Play tunes a newly selected Station even while another is playing', () => {
+    const first = Stations.stations[0];
+    const target = Stations.stations[5];
+    engine.emitTrack(first.url);
+    engine.status = 'PLAYING';
+    engine.clickStation(target);
+    service.play();
+    expect(engine.calls).toEqual(['reopen', 'setCurrentTrack', 'play']);
+    expect(engine.currentUrl()).toBe(target.url);
+  });
+
   it('Play Radio falls back to the first Station when nothing is selected', () => {
     service.playRadio();
     expect(engine.calls).toEqual(['reopen', 'setTracks', 'play']);

@@ -43,6 +43,10 @@ function sameIds(a: readonly number[], b: readonly number[]): boolean {
   return a.length === b.length && a.every((id, i) => id === b[i]);
 }
 
+function lastSelectedId(selectedTracks: readonly number[]): number | undefined {
+  return selectedTracks[selectedTracks.length - 1];
+}
+
 /**
  * The Webamp-backed engine surface. Selection is the engine store's own
  * playlist selection — not its current track — so selecting never buffers or
@@ -81,7 +85,7 @@ export function webampLinkEngine(
         return anchoredId;
       }
     }
-    return selectedTracks[selectedTracks.length - 1];
+    return lastSelectedId(selectedTracks);
   }
 
   function updateLastActed(state: AppState): void {
@@ -98,7 +102,7 @@ export function webampLinkEngine(
       lastActedTrackId =
         clickedId != null && selectedTracks.includes(clickedId)
           ? clickedId
-          : selectedTracks[selectedTracks.length - 1];
+          : lastSelectedId(selectedTracks);
     } else if (selectedTracks.length > 1 && prevSelected.length > 0) {
       // Shift-click leaves lastSelectedIndex on the anchor; the acted-on row
       // is the opposite endpoint of the selected range.
@@ -110,10 +114,9 @@ export function webampLinkEngine(
       const end = indices[indices.length - 1] ?? start;
       const anchor = lastSelectedIndex ?? start;
       const clicked = anchor === start ? end : start;
-      lastActedTrackId =
-        trackOrder[clicked] ?? selectedTracks[selectedTracks.length - 1];
+      lastActedTrackId = trackOrder[clicked] ?? lastSelectedId(selectedTracks);
     } else {
-      lastActedTrackId = selectedTracks[selectedTracks.length - 1];
+      lastActedTrackId = lastSelectedId(selectedTracks);
     }
     prevSelected = [...selectedTracks];
     prevLastSelectedIndex = lastSelectedIndex;

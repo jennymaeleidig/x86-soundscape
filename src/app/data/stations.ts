@@ -19,6 +19,15 @@ export default class Stations {
       slug: 'wrir-97-3fm-richmond-va',
       duration: DEFAULT_DURATION,
     },
+    // TODO: need to sort out CORS on deployment to allow access via webamp
+    // {
+    // 	metaData: {
+    // 		artist: "222.5FM Ghostwave Pirate Radio",
+    // 		title: "Nightleek タマネギ",
+    // 	},
+    // url: "https://radio.ghostwave.soy/",
+    // 	duration: DEFAULT_DURATION,
+    // },
     {
       metaData: {
         artist: 'SoundLink+',

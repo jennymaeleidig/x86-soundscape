@@ -165,12 +165,12 @@ export class WinampService implements OnDestroy {
     // OS play control, reading the engine through this service, inherits the
     // same decision.
     const status = this.webamp.getPlayerMediaStatus();
-    if (status === 'PLAYING') {
-      return;
-    }
     const selected = this.stationLinks.selectedStation();
     if (selected && this.currentStation() !== selected) {
       this.tuneStation(selected);
+      return;
+    }
+    if (status === 'PLAYING') {
       return;
     }
     if (status === 'CLOSED') {
