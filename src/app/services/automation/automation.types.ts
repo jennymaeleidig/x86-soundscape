@@ -100,6 +100,7 @@ export interface X86AutomationApi {
   ambience: AmbienceAutomationApi;
   surfer: SurferAutomationApi;
   weather: WeatherAutomationApi;
+  applyPreset(name: string): void;
   getState(): AutomationState;
 }
 

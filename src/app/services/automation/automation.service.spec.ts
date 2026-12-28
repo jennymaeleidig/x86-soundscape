@@ -12,6 +12,9 @@ import { CHANNELS } from '../archive/channels';
 import { SEARCH_URL } from '../../../testing/archive-http';
 
 import { AutomationService } from './automation.service';
+import { StationLinkService } from '../station-link/station-link.service';
+import Stations, { type Station } from '../../data/stations';
+import { WEBAMP_ENGINE } from '../winamp/engine';
 import { DesktopBounds } from '../window/desktop-bounds';
 import { MountService } from '../mount/mount';
 import {
@@ -99,6 +102,10 @@ describe('AutomationService', () => {
         { provide: MountService, useValue: { mount } },
         { provide: DesktopBounds, useValue: { element: desktop } },
         {
+          provide: StationLinkService,
+          useValue: { selectedStation: () => undefined },
+        },
+        {
           provide: WinampService,
           useValue: winampMock(),
         },
@@ -176,6 +183,10 @@ describe('AutomationService window commands and initialisation', () => {
       providers: [
         { provide: MountService, useValue: { mount } },
         { provide: DesktopBounds, useValue: { element: desktop } },
+        {
+          provide: StationLinkService,
+          useValue: { selectedStation: () => undefined },
+        },
         {
           provide: WinampService,
           useValue: winampMock(),
@@ -275,6 +286,10 @@ describe('AutomationService Pop-up commands', () => {
         { provide: MountService, useValue: { mount } },
         { provide: DesktopBounds, useValue: { element: desktop } },
         {
+          provide: StationLinkService,
+          useValue: { selectedStation: () => undefined },
+        },
+        {
           provide: WinampService,
           useValue: winampMock(),
         },
@@ -353,6 +368,10 @@ describe('AutomationService validation and command bus', () => {
       providers: [
         { provide: MountService, useValue: { mount } },
         { provide: DesktopBounds, useValue: { element: desktop } },
+        {
+          provide: StationLinkService,
+          useValue: { selectedStation: () => undefined },
+        },
         {
           provide: WinampService,
           useValue: winampMock(),
@@ -582,6 +601,10 @@ describe('AutomationService radio and Webamp commands', () => {
       providers: [
         { provide: MountService, useValue: { mount } },
         { provide: DesktopBounds, useValue: { element: desktop } },
+        {
+          provide: StationLinkService,
+          useValue: { selectedStation: () => undefined },
+        },
         { provide: WinampService, useValue: winamp },
         { provide: AmbienceService, useValue: ambienceMock() },
         { provide: SurferService, useValue: surferMock() },
@@ -1208,5 +1231,695 @@ describe('AutomationService Surfer integration without a Window', () => {
         /Unsupported auto-surf interval 2/,
       );
     });
+  });
+});
+
+describe('AutomationService layout presets', () => {
+  let mount: Mock;
+  let desktop: HTMLDivElement;
+  let appRef: ApplicationRef;
+  let winamp: ReturnType<typeof winampMock>;
+
+  const becomeReady = async () => {
+    appRef.tick();
+    await drainMicrotasks();
+  };
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/');
+    desktop = document.createElement('div');
+    desktop.className = 'desktop-bounds';
+    desktop.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        width: 1000,
+        height: 500,
+        right: 1000,
+        bottom: 500,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    document.body.append(desktop);
+    mount = vi.fn(() => ({ destroy: vi.fn() }));
+    winamp = winampMock();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: MountService, useValue: { mount } },
+        { provide: DesktopBounds, useValue: { element: desktop } },
+        {
+          provide: StationLinkService,
+          useValue: { selectedStation: () => undefined },
+        },
+        { provide: WinampService, useValue: winamp },
+        { provide: AmbienceService, useValue: ambienceMock() },
+        { provide: SurferService, useValue: surferMock() },
+        { provide: WeatherStarService, useValue: weatherMock() },
+      ],
+    });
+    TestBed.inject(AutomationService);
+    appRef = TestBed.inject(ApplicationRef);
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    Reflect.deleteProperty(window, 'x86');
+    desktop.remove();
+    window.history.replaceState(null, '', '/');
+    vi.restoreAllMocks();
+  });
+
+  it('applies split: closes unlisted managed Windows, opens listed Windows in order with resolved bounds, and centres Winamp', async () => {
+    await becomeReady();
+    window.x86.open('about');
+
+    window.x86.applyPreset('split');
+
+    expect(window.x86.listWindows()).toEqual([
+      {
+        id: 'announcements',
+        active: false,
+        bounds: { x: 40, y: 40, w: 420, h: 420 },
+      },
+      {
+        id: 'visualizer',
+        active: true,
+        bounds: { x: 540, y: 40, w: 420, h: 420 },
+      },
+    ]);
+    expect(winamp.setWinampLayout).toHaveBeenCalledWith('center');
+  });
+
+  it('applies compact idempotently: reuses open Windows, overwrites moved bounds, and restores order and Active Window', async () => {
+    await becomeReady();
+    window.x86.applyPreset('compact');
+    const opened = mount.mock.calls.length;
+
+    window.x86.raise('about');
+    window.x86.setBounds('weather', { x: 999, y: 888, w: 50 });
+    window.x86.applyPreset('compact');
+
+    expect(mount.mock.calls.length).toBe(opened);
+    expect(window.x86.listWindows()).toEqual([
+      {
+        id: 'about',
+        active: false,
+        bounds: { x: 40, y: 270, w: 300, h: 200 },
+      },
+      {
+        id: 'weather',
+        active: true,
+        bounds: { x: 640, y: 40, w: 320, h: 260 },
+      },
+    ]);
+    expect(winamp.setWinampLayout).toHaveBeenLastCalledWith('top-left');
+  });
+
+  it('default closes every managed Window and centres Winamp', async () => {
+    await becomeReady();
+    window.x86.open('about');
+    window.x86.open('weather');
+    window.x86.openPopUp('about');
+
+    window.x86.applyPreset('default');
+
+    expect(window.x86.listWindows()).toEqual([]);
+    expect(winamp.setWinampLayout).toHaveBeenCalledWith('center');
+    expect(window.x86.getState().popUp).toBe('about');
+    expect(winamp.tuneStation).not.toHaveBeenCalled();
+    expect(winamp.play).not.toHaveBeenCalled();
+    expect(winamp.setWinampLayout).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects an unknown preset synchronously and through x86:command reports it via x86:error', async () => {
+    await becomeReady();
+    const errors: { action: string; message: string }[] = [];
+    window.addEventListener('x86:error', (event) => {
+      errors.push((event as CustomEvent).detail);
+    });
+
+    expect(() => window.x86.applyPreset('nope')).toThrow(
+      /Unknown layout preset "nope"/,
+    );
+    expect(() =>
+      window.dispatchEvent(
+        new CustomEvent('x86:command', {
+          detail: { action: 'applyPreset', args: ['missing'] },
+        }),
+      ),
+    ).not.toThrow();
+
+    expect(errors).toEqual([
+      {
+        action: 'applyPreset',
+        message: 'Unknown layout preset "missing"',
+      },
+    ]);
+  });
+
+  it('queues applyPreset before ready and applies it in order with queued mutations', async () => {
+    window.x86.applyPreset('compact');
+    window.x86.close('about');
+
+    expect(window.x86.getState().ready).toBe(false);
+
+    await becomeReady();
+
+    expect(window.x86.listWindows().map((w) => w.id)).toEqual(['weather']);
+    expect(winamp.setWinampLayout).toHaveBeenCalledWith('top-left');
+  });
+});
+
+describe('AutomationService URL bootstrap', () => {
+  let mount: Mock;
+  let desktop: HTMLDivElement;
+  let appRef: ApplicationRef;
+  let winamp: ReturnType<typeof winampMock>;
+  let selected: Station | undefined;
+
+  const becomeReady = async () => {
+    appRef = TestBed.inject(ApplicationRef);
+    appRef.tick();
+    await drainMicrotasks();
+  };
+
+  const rect = (width = 1000, height = 500) =>
+    ({
+      left: 0,
+      top: 0,
+      width,
+      height,
+      right: width,
+      bottom: height,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    }) as DOMRect;
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/');
+    selected = undefined;
+    desktop = document.createElement('div');
+    desktop.className = 'desktop-bounds';
+    desktop.getBoundingClientRect = () => rect();
+    document.body.append(desktop);
+    mount = vi.fn(() => ({ destroy: vi.fn() }));
+    winamp = winampMock();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: MountService, useValue: { mount } },
+        { provide: DesktopBounds, useValue: { element: desktop } },
+        {
+          provide: StationLinkService,
+          useValue: { selectedStation: () => selected },
+        },
+        { provide: WinampService, useValue: winamp },
+        { provide: AmbienceService, useValue: ambienceMock() },
+        { provide: SurferService, useValue: surferMock() },
+        { provide: WeatherStarService, useValue: weatherMock() },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    Reflect.deleteProperty(window, 'x86');
+    desktop.remove();
+    window.history.replaceState(null, '', '/');
+    vi.restoreAllMocks();
+  });
+
+  it('applies ?preset before queued commands and emits x86:ready last', async () => {
+    window.history.replaceState(null, '', '/?preset=split');
+    const order: string[] = [];
+    winamp.setWinampLayout.mockImplementation((layout) => {
+      order.push(`layout:${String(layout)}`);
+    });
+    window.addEventListener('x86:ready', () => order.push('ready'));
+
+    TestBed.inject(AutomationService);
+    window.x86.close('announcements');
+    window.x86.open('about');
+
+    await becomeReady();
+
+    expect(order).toEqual(['layout:center', 'ready']);
+    expect(
+      window.x86.listWindows().map((window) => [window.id, window.active]),
+    ).toEqual([
+      ['visualizer', false],
+      ['about', true],
+    ]);
+    expect(winamp.tuneStation).not.toHaveBeenCalled();
+  });
+
+  it('logs and emits x86:error for an unknown ?preset, then still autoplays, runs queued commands and reaches ready', async () => {
+    const station = Stations.stations[1];
+    window.history.replaceState(
+      null,
+      '',
+      `/?station=${station.slug}&preset=nope&autoplay=1`,
+    );
+    selected = Stations.stations[2];
+    const errors: { action: string; message: string }[] = [];
+    const ready = vi.fn();
+    window.addEventListener('x86:error', (event) => {
+      errors.push((event as CustomEvent).detail);
+    });
+    window.addEventListener('x86:ready', ready);
+
+    TestBed.inject(AutomationService);
+    window.x86.play();
+
+    await becomeReady();
+
+    expect(errors).toEqual([
+      { action: 'applyPreset', message: 'Unknown layout preset "nope"' },
+    ]);
+    expect(console.error).toHaveBeenCalled();
+    expect(winamp.setWinampLayout).not.toHaveBeenCalled();
+    expect(winamp.tuneStation).toHaveBeenCalledWith(station.slug);
+    expect(winamp.play).toHaveBeenCalledTimes(1);
+    expect(ready).toHaveBeenCalledTimes(1);
+    expect(window.x86.getState().ready).toBe(true);
+  });
+
+  it('orders ?preset, then ?autoplay with valid path slug winning over ?station and existing selection, then queued commands, then ready', async () => {
+    const [first, second, third] = [
+      Stations.stations[0],
+      Stations.stations[1],
+      Stations.stations[2],
+    ];
+    window.history.replaceState(
+      null,
+      '',
+      `/station/${first.slug}?station=${second.slug}&preset=compact&autoplay=1`,
+    );
+    selected = third;
+    const order: string[] = [];
+    winamp.setWinampLayout.mockImplementation((layout) => {
+      order.push(`layout:${String(layout)}`);
+    });
+    winamp.tuneStation.mockImplementation((slug) => {
+      order.push(`tune:${slug}`);
+    });
+    winamp.play.mockImplementation(() => order.push('play'));
+    window.addEventListener('x86:ready', () => order.push('ready'));
+
+    TestBed.inject(AutomationService);
+    window.x86.play();
+
+    await becomeReady();
+
+    expect(order).toEqual([
+      'layout:top-left',
+      `tune:${first.slug}`,
+      'play',
+      'ready',
+    ]);
+    expect(window.x86.listWindows().map((window) => window.id)).toEqual([
+      'about',
+      'weather',
+    ]);
+    expect(window.location.pathname).toBe(`/station/${first.slug}`);
+    expect(window.location.search).toBe(
+      `?station=${second.slug}&preset=compact&autoplay=1`,
+    );
+  });
+
+  it('resolves ?autoplay=1 with a valid ?station query before the existing selection', async () => {
+    const second = Stations.stations[1];
+    window.history.replaceState(
+      null,
+      '',
+      `/?station=${second.slug}&autoplay=1`,
+    );
+    selected = Stations.stations[2];
+
+    TestBed.inject(AutomationService);
+
+    await becomeReady();
+
+    expect(winamp.tuneStation).toHaveBeenCalledWith(second.slug);
+  });
+
+  it('resolves ?autoplay=1 to the existing selection when the URL names no Station', async () => {
+    const selectedStation = Stations.stations[3];
+    window.history.replaceState(null, '', '/?autoplay=1');
+    selected = selectedStation;
+
+    TestBed.inject(AutomationService);
+
+    await becomeReady();
+
+    expect(winamp.tuneStation).toHaveBeenCalledWith(selectedStation.slug);
+  });
+
+  it('warns and no-ops for ?autoplay=1 when no Station resolves, without blocking ready or queued commands', async () => {
+    window.history.replaceState(null, '', '/?autoplay=1');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const errors = vi.fn();
+    window.addEventListener('x86:error', errors);
+
+    TestBed.inject(AutomationService);
+    window.x86.open('about');
+
+    await becomeReady();
+
+    expect(warn).toHaveBeenCalled();
+    expect(winamp.tuneStation).not.toHaveBeenCalled();
+    expect(errors).not.toHaveBeenCalled();
+    expect(window.x86.getState().ready).toBe(true);
+    expect(window.x86.listWindows().map((window) => window.id)).toEqual([
+      'about',
+    ]);
+  });
+});
+
+describe('AutomationService URL bootstrap with the real Station link service', () => {
+  let desktop: HTMLDivElement;
+  let engine: LinkStoreEngine;
+  let winamp: ReturnType<typeof winampMock>;
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/');
+    desktop = document.createElement('div');
+    desktop.className = 'desktop-bounds';
+    desktop.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        width: 1000,
+        height: 500,
+        right: 1000,
+        bottom: 500,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    document.body.append(desktop);
+    engine = new LinkStoreEngine();
+    winamp = winampMock();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: MountService,
+          useValue: { mount: vi.fn(() => ({ destroy: vi.fn() })) },
+        },
+        { provide: DesktopBounds, useValue: { element: desktop } },
+        { provide: WEBAMP_ENGINE, useValue: engine },
+        { provide: WinampService, useValue: winamp },
+        { provide: AmbienceService, useValue: ambienceMock() },
+        { provide: SurferService, useValue: surferMock() },
+        { provide: WeatherStarService, useValue: weatherMock() },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    Reflect.deleteProperty(window, 'x86');
+    desktop.remove();
+    window.history.replaceState(null, '', '/');
+    vi.restoreAllMocks();
+  });
+
+  it('selects the path Station first, keeps combined URL parameters unrewritten, applies the preset and autoplays it', async () => {
+    const [first, second] = [Stations.stations[0], Stations.stations[1]];
+    window.history.replaceState(
+      null,
+      '',
+      `/station/${first.slug}?station=${second.slug}&preset=compact&autoplay=1`,
+    );
+
+    TestBed.inject(AutomationService);
+    const links = TestBed.inject(StationLinkService);
+    const appRef = TestBed.inject(ApplicationRef);
+    appRef.tick();
+    await drainMicrotasks();
+
+    expect(links.selectedStation()).toBe(first);
+    expect(window.location.pathname).toBe(`/station/${first.slug}`);
+    expect(window.location.search).toBe(
+      `?station=${second.slug}&preset=compact&autoplay=1`,
+    );
+    expect(window.x86.listWindows().map((window) => window.id)).toEqual([
+      'about',
+      'weather',
+    ]);
+    expect(winamp.tuneStation).toHaveBeenCalledWith(first.slug);
+    expect(window.x86.getState().ready).toBe(true);
+  });
+
+  it('selects and autoplays a ?station query without rewriting the initial URL to a path', async () => {
+    const second = Stations.stations[1];
+    window.history.replaceState(
+      null,
+      '',
+      `/?station=${second.slug}&preset=split&autoplay=1`,
+    );
+
+    TestBed.inject(AutomationService);
+    const links = TestBed.inject(StationLinkService);
+    const appRef = TestBed.inject(ApplicationRef);
+    appRef.tick();
+    await drainMicrotasks();
+
+    expect(links.selectedStation()).toBe(second);
+    expect(window.location.pathname).toBe('/');
+    expect(window.location.search).toBe(
+      `?station=${second.slug}&preset=split&autoplay=1`,
+    );
+    expect(winamp.tuneStation).toHaveBeenCalledWith(second.slug);
+    expect(window.x86.listWindows().map((window) => window.id)).toEqual([
+      'announcements',
+      'visualizer',
+    ]);
+  });
+
+  it('keeps unknown ?station canonicalisation parameters and still applies ?preset without autoplaying', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/station/nope?station=missing&preset=compact&autoplay=1',
+    );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    TestBed.inject(AutomationService);
+    const links = TestBed.inject(StationLinkService);
+    const appRef = TestBed.inject(ApplicationRef);
+    appRef.tick();
+    await drainMicrotasks();
+
+    expect(links.selectedStation()).toBeUndefined();
+    expect(window.location.pathname).toBe('/');
+    expect(window.location.search).toBe(
+      '?station=missing&preset=compact&autoplay=1',
+    );
+    expect(window.x86.listWindows().map((window) => window.id)).toEqual([
+      'about',
+      'weather',
+    ]);
+    expect(warn).toHaveBeenCalled();
+    expect(winamp.tuneStation).not.toHaveBeenCalled();
+  });
+
+  it('re-applies only the Station selection on popstate, never the query preset', async () => {
+    TestBed.inject(AutomationService);
+    const links = TestBed.inject(StationLinkService);
+    const appRef = TestBed.inject(ApplicationRef);
+    appRef.tick();
+    await drainMicrotasks();
+    expect(window.x86.listWindows()).toEqual([]);
+
+    window.history.replaceState(null, '', '/?preset=split');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    appRef.tick();
+
+    expect(links.selectedStation()).toBeUndefined();
+    expect(window.x86.listWindows()).toEqual([]);
+    expect(winamp.setWinampLayout).not.toHaveBeenCalled();
+  });
+});
+
+class LinkStoreEngine {
+  status = 'STOPPED';
+  calls: string[] = [];
+  private listeners = new Set<() => void>();
+  private state = {
+    playlist: {
+      trackOrder: Stations.stations.map((_station, index) => index),
+      currentTrack: null as number | null,
+      lastSelectedIndex: null as number | null,
+      selectedTracks: [] as number[],
+    },
+    tracks: Object.fromEntries(
+      Stations.stations.map((station, index) => [
+        String(index),
+        { url: station.url },
+      ]),
+    ),
+    display: { closed: false, playlistScrollPosition: 0 },
+    windows: {
+      genWindows: {
+        playlist: { open: true, size: [0, 0] },
+      },
+    },
+  };
+
+  store = {
+    getState: () => this.state,
+    subscribe: (cb: () => void) => {
+      this.listeners.add(cb);
+      return () => this.listeners.delete(cb);
+    },
+    dispatch: (action: Record<string, unknown>) => this.dispatch(action),
+  };
+
+  getPlayerMediaStatus(): string {
+    return this.status;
+  }
+
+  reopen(): void {
+    this.calls.push('reopen');
+    this.state.display.closed = false;
+  }
+
+  private dispatch(action: Record<string, unknown>): void {
+    const playlist = this.state.playlist;
+    switch (action['type']) {
+      case 'CLICKED_TRACK': {
+        const index = (action['index'] as number | undefined) ?? 0;
+        const id = playlist.trackOrder[index];
+        if (id !== undefined) {
+          playlist.selectedTracks = [id];
+          playlist.lastSelectedIndex = index;
+        }
+        break;
+      }
+      case 'SELECT_ZERO':
+        playlist.selectedTracks = [];
+        break;
+      case 'SET_PLAYLIST_SCROLL_POSITION':
+        this.state.display.playlistScrollPosition =
+          (action['position'] as number | undefined) ?? 0;
+        break;
+      case 'TOGGLE_WINDOW': {
+        const windowId = action['windowId'] as string | undefined;
+        if (windowId === 'playlist') {
+          this.state.windows.genWindows.playlist.open =
+            !this.state.windows.genWindows.playlist.open;
+        }
+        break;
+      }
+    }
+    for (const listener of [...this.listeners]) {
+      listener();
+    }
+  }
+}
+
+describe('AutomationService applyPreset after a manual Window drag', () => {
+  let desktop: HTMLDivElement;
+  let winamp: ReturnType<typeof winampMock>;
+
+  const rect = (left: number, top: number, width: number, height: number) =>
+    ({
+      left,
+      top,
+      width,
+      height,
+      right: left + width,
+      bottom: top + height,
+      x: left,
+      y: top,
+      toJSON: () => ({}),
+    }) as DOMRect;
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/');
+    desktop = document.createElement('div');
+    desktop.className = 'desktop-bounds';
+    desktop.getBoundingClientRect = () => rect(0, 0, 1000, 500);
+    document.body.append(desktop);
+    winamp = winampMock();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: DesktopBounds, useValue: { element: desktop } },
+        {
+          provide: StationLinkService,
+          useValue: { selectedStation: () => undefined },
+        },
+        { provide: WinampService, useValue: winamp },
+        { provide: AmbienceService, useValue: ambienceMock() },
+        { provide: SurferService, useValue: surferMock() },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    Reflect.deleteProperty(window, 'x86');
+    desktop.remove();
+    window.history.replaceState(null, '', '/');
+    vi.restoreAllMocks();
+  });
+
+  it('restores preset bounds, order and Active Window after a manual drag', async () => {
+    TestBed.inject(AutomationService);
+    const appRef = TestBed.inject(ApplicationRef);
+    appRef.tick();
+    await drainMicrotasks();
+    window.x86.applyPreset('compact');
+
+    const frames = desktop.querySelectorAll('.window');
+    expect(frames.length).toBe(2);
+    const aboutFrame = frames[0] as HTMLElement;
+    const ng = (
+      globalThis as unknown as {
+        ng?: { getComponent(element: Element): unknown };
+      }
+    ).ng;
+    expect(ng).toBeDefined();
+    const windowComponent = ng!.getComponent(aboutFrame.parentElement!) as {
+      onDragEnded(event: { source: { reset(): void } }): void;
+    };
+    vi.spyOn(aboutFrame, 'getBoundingClientRect').mockReturnValue(
+      rect(123, 234, 300, 200),
+    );
+    windowComponent.onDragEnded({ source: { reset: vi.fn() } });
+    appRef.tick();
+
+    expect(
+      window.x86.listWindows().find((window) => window.id === 'about')?.bounds,
+    ).toMatchObject({ x: 123, y: 234 });
+    window.x86.raise('about');
+    expect(
+      window.x86.listWindows().find((window) => window.id === 'about')?.active,
+    ).toBe(true);
+
+    window.x86.applyPreset('compact');
+
+    expect(window.x86.listWindows()).toEqual([
+      {
+        id: 'about',
+        active: false,
+        bounds: { x: 40, y: 270, w: 300, h: 200 },
+      },
+      {
+        id: 'weather',
+        active: true,
+        bounds: { x: 640, y: 40, w: 320, h: 260 },
+      },
+    ]);
   });
 });

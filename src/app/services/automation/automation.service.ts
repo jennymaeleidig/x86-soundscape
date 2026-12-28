@@ -1,5 +1,6 @@
 import {
   ApplicationRef,
+  Inject,
   Injectable,
   OnDestroy,
   afterNextRender,
@@ -13,6 +14,7 @@ import { FeatureId, type Feature } from '../feature/feature';
 import { PopUpService } from '../pop-up/pop-up.service';
 import { POP_UP_VIEWS } from '../pop-up/pop-up.shapes';
 import { WindowService } from '../window/window.service';
+import { DesktopBounds } from '../window/desktop-bounds';
 import { WinampService } from '../winamp/winamp.service';
 import { defaultWinampWindows } from '../winamp/layout';
 import type { WinampLayout } from '../winamp/layout';
@@ -24,6 +26,15 @@ import type {
   X86AutomationApi,
 } from './automation.types';
 import type { WindowBounds, WindowSnapshot } from '../window/window.bounds';
+import { resolvePreset } from './presets';
+import Stations from '../../data/stations';
+import { StationLinkService } from '../station-link/station-link.service';
+import {
+  stationFromPath,
+  stationFromQuery,
+  type StationLinkUrl,
+} from '../station-link/station-link';
+import { URL_SURFACE } from '../station-link/url-surface';
 
 const DEFAULT_VOLUME = 0.5;
 const DEFAULT_SURF_INTERVAL = 5;
@@ -126,6 +137,9 @@ export class AutomationService implements OnDestroy {
     private readonly ambienceService: AmbienceService,
     private readonly surferService: SurferService,
     private readonly weatherService: WeatherStarService,
+    private readonly desktopBounds: DesktopBounds,
+    private readonly stationLinks: StationLinkService,
+    @Inject(URL_SURFACE) private readonly url: StationLinkUrl,
   ) {
     this.api = {
       open: (id, bounds) => this.open(id, bounds),
@@ -165,6 +179,7 @@ export class AutomationService implements OnDestroy {
         setApp: (id) => this.weatherSetApp(id),
         setLocation: (location) => this.weatherSetLocation(location),
       },
+      applyPreset: (name) => this.applyPreset(name),
       getState: () => this.getState(),
     };
 
@@ -220,6 +235,9 @@ export class AutomationService implements OnDestroy {
     );
     this.registerCommand('weather.setLocation', (args) =>
       this.weatherSetLocation(args[0] as string),
+    );
+    this.registerCommand('applyPreset', (args) =>
+      this.applyPreset(args[0] as string),
     );
     this.registerRead('getState', () => this.getState());
 
@@ -469,6 +487,12 @@ export class AutomationService implements OnDestroy {
       location: this.weatherService.location(),
     };
   }
+  applyPreset(name: string): void {
+    this.mutate('applyPreset', () => {
+      this.applyPresetNow(name);
+    });
+  }
+
   getState(): AutomationState {
     const winamp = this.ready ? this.winamp.getState() : null;
     return {
@@ -502,9 +526,75 @@ export class AutomationService implements OnDestroy {
     }
   }
 
-  /** JEN-12 inserts the URL preset/autoplay bootstrap here. */
+  /**
+   * Runs before queued commands: the initial Station link selection has
+   * already applied during StationLinkService construction; here ?preset runs,
+   * then ?autoplay=1 tunes the resolved Station, and each failure is reported
+   * without blocking startup.
+   */
   protected applyUrlBootstrap(): void {
-    // No URL bootstrap yet; JEN-12 adds ?preset and ?autoplay before the queue flush.
+    const search = this.url.search();
+    const pathname = this.url.pathname();
+    const params = new URLSearchParams(search);
+    const preset = params.get('preset');
+    if (preset !== null) {
+      try {
+        this.applyPresetNow(preset);
+      } catch (error) {
+        this.reportError('applyPreset', error);
+      }
+    }
+    if (params.get('autoplay') !== '1') {
+      return;
+    }
+    const station =
+      stationFromPath(pathname, Stations.stations) ??
+      stationFromQuery(search, Stations.stations) ??
+      this.stationLinks.selectedStation();
+    if (!station) {
+      // pi-lens-ignore: no-console-except-error — an autoplay link with no resolved Station warns and no-ops.
+      console.warn(
+        'x86 automation: autoplay=1 requested but no Station was resolved',
+      );
+      return;
+    }
+    try {
+      this.winamp.tuneStation(station.slug);
+    } catch (error) {
+      this.reportError('tuneStation', error);
+    }
+  }
+
+  private applyPresetNow(name: string): void {
+    const element = this.desktopBounds.element;
+    if (!element) {
+      throw new Error('applyPreset: Desktop bounds are not published yet');
+    }
+    const rect = element.getBoundingClientRect();
+    const resolved = resolvePreset(name, {
+      width: rect.width,
+      height: rect.height,
+    });
+    const listed = new Set<string>(resolved.windows.map((window) => window.id));
+    for (const feature of this.features.features) {
+      if (feature.window && !listed.has(featureName(feature.id))) {
+        this.windows.close(feature.id);
+      }
+    }
+    for (const item of resolved.windows) {
+      const feature = this.windowFeature(item.id, 'applyPreset');
+      this.windows.open(
+        {
+          id: feature.id,
+          title: feature.title,
+          window: feature.window!,
+        },
+        item.bounds,
+      );
+      this.windows.setBounds(feature.id, item.bounds);
+      this.windows.raise(feature.id);
+    }
+    this.winamp.setWinampLayout(resolved.winamp);
   }
 
   private registerCommand(
