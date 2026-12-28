@@ -7,11 +7,17 @@
  * overflow never happened, and nothing scrolled until the window got an explicit
  * height (e.g. via the native resize handle). Make .window a real flex column and
  * let the pane fill the leftover space and scroll when it overflows.
+ *
+ * system.css also gives .window a 16px margin. The host's explicit bounds are
+ * desktop-relative border-box pixels, so fold that margin into the cascade
+ * offsets instead: the default placement is unchanged, while programmatic
+ * left/top and measured bounds refer to the same pixels.
  */
 .window {
   display: flex;
-  top: calc(var(--cascade-n, 0) * 4%);
-  left: calc(var(--cascade-n, 0) * 4%);
+  margin: 0;
+  top: calc(16px + var(--cascade-n, 0) * 4%);
+  left: calc(16px + var(--cascade-n, 0) * 4%);
 }
 
 .window-pane {
@@ -22,7 +28,7 @@
 }
 @media (max-width: 639px) {
   .window {
-    left: 0;
-    top: calc(var(--cascade-n, 0) * 8%);
+    left: 16px;
+    top: calc(16px + var(--cascade-n, 0) * 8%);
   }
 }
