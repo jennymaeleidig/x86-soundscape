@@ -313,4 +313,46 @@ describe('the tune follows the player, end to end', () => {
       expect(attemptsFor(second)).toBe(1); // the tune's own attempt; resume added none
     });
   });
+
+  it('skipping mid-tune to another Station starts a fresh clock and timeline, so old entries never surface', async () => {
+    await withFakeTimers(async () => {
+      const first = plainStation();
+      const second = Stations.stations.find(
+        (candidate) => candidate !== first,
+      )!;
+
+      transport.queue(icyPayload('One - Track'));
+      engine.change(engineTrack(first));
+      source.now = 'PLAYING';
+      source.notify();
+      await settle();
+      expect(seen.at(-1)).toEqual({ artist: 'One', title: 'Track' });
+
+      // t=10 pause; t=15 another reading airs while the audio is paused.
+      vi.advanceTimersByTime(10_000);
+      source.now = 'PAUSED';
+      source.notify();
+      await settle();
+      transport.queue(icyPayload('Old - Track'));
+      vi.advanceTimersByTime(5_000);
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({ artist: 'One', title: 'Track' });
+
+      // t=20 skip to the second Station while paused: engine starts playing.
+      vi.advanceTimersByTime(5_000);
+      transport.queue(icyPayload('Fresh - Track'));
+      engine.change(engineTrack(second));
+      source.now = 'PLAYING';
+      source.notify();
+      await settle();
+      expect(seen.at(-1)).toEqual({ artist: 'Fresh', title: 'Track' });
+
+      // At new live 15 (t=35) the old Old@15 would be due if the timeline
+      // survived; the poll has no track, so only a leak could change it.
+      transport.queue('not an icy payload');
+      vi.advanceTimersByTime(15_000);
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({ artist: 'Fresh', title: 'Track' });
+    });
+  });
 });

@@ -1,8 +1,9 @@
 import type { NowPlaying } from './kinds';
+import type { StreamPosition } from './stream-clock';
 
 /** One live Now Playing change placed on the Stream clock's live timeline. */
 export interface TimelineEntry {
-  readonly at: number;
+  readonly at: StreamPosition;
   readonly reading: NowPlaying;
 }
 
@@ -29,7 +30,7 @@ export class MetadataTimeline {
   private entries: TimelineEntry[] = [];
 
   /** Records a reading at the live position, returning whether it changed. */
-  record(at: number, reading: NowPlaying): boolean {
+  record(at: StreamPosition, reading: NowPlaying): boolean {
     const last = this.entries.at(-1);
     if (last && sameReading(last.reading, reading)) {
       return false;
@@ -39,7 +40,7 @@ export class MetadataTimeline {
   }
 
   /** The latest reading at or before the given Stream clock position. */
-  readingAt(position: number): NowPlaying | undefined {
+  readingAt(position: StreamPosition): NowPlaying | undefined {
     let selected: NowPlaying | undefined;
     for (const entry of this.entries) {
       if (entry.at <= position) {
@@ -52,7 +53,7 @@ export class MetadataTimeline {
   }
 
   /** The earliest entry still ahead of the given Stream clock position. */
-  nextAfter(position: number): TimelineEntry | undefined {
+  nextAfter(position: StreamPosition): TimelineEntry | undefined {
     return this.entries.find((entry) => entry.at > position);
   }
 

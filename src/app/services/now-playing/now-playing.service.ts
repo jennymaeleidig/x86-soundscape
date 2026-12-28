@@ -3,7 +3,7 @@ import type { Station } from '../../data/stations';
 import { BehaviorSubject, Observable } from 'rxjs';
 import { NowPlaying, ResolvedKind, resolveKind } from './kinds';
 import { MetadataTimeline, sameReading } from './metadata-timeline';
-import { StreamClock } from './stream-clock';
+import { StreamClock, StreamPosition } from './stream-clock';
 import { NowPlayingTransport } from './transport';
 
 /** How long the module rests between attempts; the transport owns no cadence. */
@@ -55,9 +55,7 @@ export class NowPlayingService {
   /** Tears any previous tracking down itself, and always restarts. */
   tune(station: Station): void {
     this.teardown();
-    this.run = undefined;
-    this.timeline.clear();
-    this.clock = new StreamClock();
+    this.resetTune();
     const generation = ++this.generation;
     // Published immediately, for every kind: the descriptor is the reading
     // until a payload yields a reading.
@@ -70,18 +68,23 @@ export class NowPlayingService {
       return;
     }
     this.run = { station, kind };
-    this.failing = false;
     void this.track(generation, station, kind);
   }
 
   stop(): void {
     this.teardown();
     ++this.generation;
+    this.resetTune();
+    this.current.next(undefined);
+  }
+
+  /** Discards the previous tune's run, clock, timeline and descriptor. */
+  private resetTune(): void {
     this.run = undefined;
     this.descriptor = undefined;
     this.timeline.clear();
     this.clock = new StreamClock();
-    this.current.next(undefined);
+    this.failing = false;
   }
 
   /**
@@ -185,7 +188,7 @@ export class NowPlayingService {
       return;
     }
     const selected =
-      this.timeline.readingAt(this.clock.position()) ?? this.descriptor;
+      this.timeline.readingAt(this.clock.streamPosition()) ?? this.descriptor;
     if (!sameReading(this.current.value, selected)) {
       this.current.next(selected);
     }
@@ -201,11 +204,11 @@ export class NowPlayingService {
       return;
     }
     this.publishSelection(generation);
-    this.armNextPublication(generation, this.clock.position());
+    this.armNextPublication(generation, this.clock.streamPosition());
   }
 
   /** Arms one timer for the earliest timeline entry still ahead of the clock. */
-  private armNextPublication(generation: number, clock: number): void {
+  private armNextPublication(generation: number, clock: StreamPosition): void {
     const next = this.timeline.nextAfter(clock);
     if (!next) {
       return;

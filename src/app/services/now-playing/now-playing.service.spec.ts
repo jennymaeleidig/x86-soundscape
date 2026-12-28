@@ -193,6 +193,34 @@ describe('NowPlayingService', () => {
       expect(transport.sources.length).toBe(2); // publication, not a poll
     });
   });
+  it('a slow attempt held across suspend keeps one request in flight and records its arrival without publishing', async () => {
+    await withFakeTimers(async () => {
+      const station = plainStation();
+      const seen = await readings();
+      const slow = transport.deferred();
+      transport.queue(slow.promise);
+      service.tune(station);
+      expect(transport.sources.length).toBe(1);
+
+      vi.advanceTimersByTime(10_000);
+      service.suspend(); // while the first attempt is still unwinding
+      vi.advanceTimersByTime(60_000);
+      await drainMicrotasks();
+      expect(transport.sources.length).toBe(1); // no second attempt stacked
+      expect(seen.at(-1)).toEqual({
+        artist: station.metaData!.artist,
+        title: station.metaData!.title,
+      });
+
+      slow.resolve(icyPayload('One - Track'));
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({
+        artist: station.metaData!.artist,
+        title: station.metaData!.title,
+      }); // recorded while paused, not published
+      service.stop();
+    });
+  });
 
   it('suspending exactly when an entry becomes due publishes that entry before holding', async () => {
     await withFakeTimers(async () => {
@@ -398,6 +426,34 @@ describe('NowPlayingService', () => {
     });
     warn.mockRestore();
   });
+  it('a direct re-tune resets the Stream clock and discards future timeline entries', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await withFakeTimers(async () => {
+      const station = plainStation();
+      const seen = await readings();
+      transport.queue(icyPayload('One - Track'), icyPayload('Old - Track'));
+      service.tune(station);
+      await drainMicrotasks(); // One@0
+      vi.advanceTimersByTime(10_000);
+      service.suspend();
+      vi.advanceTimersByTime(5_000); // t=15: Old@15 lands while paused
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({ artist: 'One', title: 'Track' });
+
+      vi.advanceTimersByTime(5_000); // t=20
+      transport.queue(icyPayload('Fresh - Track'));
+      service.tune(station); // no stop between tunes
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({ artist: 'Fresh', title: 'Track' });
+
+      // At new live 15 (t=35) the old Old@15 would be due if the timeline
+      // survived; the poll returns nothing, so only a leak could change it.
+      vi.advanceTimersByTime(15_000);
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({ artist: 'Fresh', title: 'Track' });
+    });
+    warn.mockRestore();
+  });
 
   it('a re-tune tears the previous tracking down itself and always restarts', async () => {
     const plain = Stations.stations.find(
@@ -415,5 +471,21 @@ describe('NowPlayingService', () => {
     await flush();
     expect(transport.cancelled).toBeGreaterThan(0);
     expect(seen.at(-1)).toEqual({ artist: 'Second', title: 'Track' });
+  });
+
+  it('a late payload from a previous tune is ignored after a re-tune', async () => {
+    const station = plainStation();
+    const seen = await readings();
+    const late = transport.deferred();
+    transport.queue(late.promise);
+    service.tune(station); // first tune's attempt stalls
+    transport.queue(icyPayload('Fresh - Track'));
+    service.tune(station); // re-tune before the old payload lands
+    await drainMicrotasks();
+    expect(seen.at(-1)).toEqual({ artist: 'Fresh', title: 'Track' });
+
+    late.resolve(icyPayload('Stale - Track'));
+    await drainMicrotasks();
+    expect(seen.at(-1)).toEqual({ artist: 'Fresh', title: 'Track' });
   });
 });
