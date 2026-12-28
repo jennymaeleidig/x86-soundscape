@@ -39,18 +39,18 @@
   font-size: 2.2cqw;
 }
 
+/* Rests directly on the marquee's lower edge without overlapping it. */
 #auto-surf-interval-container {
   width: 16%;
-  margin-top: 98.8%;
+  margin-top: 99.714%;
   margin-left: 77%;
 }
 
 .auto-surf-toggle,
 .auto-surf-interval {
   /*
-   * Match the marquee's flat black field and white type. system.css's button
-   * and select treatments add border-image, border, box-shadow and radius; the
-   * diskette-slot controls strip them so only the black/white contrast remains.
+   * Flat system.css overrides: strip the library's button/select border-image,
+   * border, box-shadow and radius so only solid black/white contrast remains.
    */
   display: block;
   box-sizing: border-box;
@@ -69,17 +69,16 @@
   line-height: 3cqw;
 }
 
+/* Auto is the inverse of the marquee field: white off, black when enabled. */
 .auto-surf-toggle {
+  background-color: var(--primary);
+  color: var(--secondary);
   cursor: pointer;
 }
 
-/*
- * The toggle shows its on state by inverting the same flat black/white
- * treatment; no extra border, shadow or radius is added.
- */
 .auto-surf-toggle[aria-pressed="true"] {
-  background-color: var(--primary);
-  color: var(--secondary);
+  background-color: var(--secondary);
+  color: var(--primary);
 }
 
 .auto-surf-toggle:active {
@@ -98,10 +97,9 @@
   cursor: pointer;
 }
 
-/* Disabled controls keep the flat field and only grey the white type. */
+/* Disabled controls keep their field and only grey the text. */
 .auto-surf-toggle:disabled,
 .auto-surf-interval:disabled {
-  background-color: var(--secondary);
   color: var(--disabled);
   border: 0;
   border-image: none;
@@ -111,6 +109,7 @@
 }
 
 .auto-surf-interval:disabled {
+  background-color: var(--secondary);
   opacity: 1;
 }
 
