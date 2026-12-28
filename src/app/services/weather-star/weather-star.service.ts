@@ -36,6 +36,9 @@ export class WeatherStarService {
   }
 
   setActiveApp(id: string): void {
+    if (!this.apps.some((app) => app.id === id)) {
+      throw new Error('Unknown Weather source "' + String(id) + '"');
+    }
     this.activeAppId.set(id);
   }
 

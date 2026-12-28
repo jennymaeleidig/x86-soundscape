@@ -32,6 +32,12 @@ Window, Pop-up, radio and Webamp controls (`playRadio(slug?)`, `tuneStation(slug
 `setWinampLayout`). Mutations issued before the app is ready are queued and run in
 order; failures surface through `x86:error` events.
 
+Nested namespaces control Ambience (`window.x86.ambience`), the Surfer
+(`window.x86.surfer`) and Weather (`window.x86.weather`). The same methods are
+available as `x86:command` actions using `namespace.method` paths, and
+`getState()` returns the complete JSON-serializable snapshot of the desktop,
+radio, Webamp, Ambience, Surfer and Weather state.
+
 ### Browser autoplay limitation
 
 Webamp's internal media play swallows the browser's `NotAllowedError` and sets its

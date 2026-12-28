@@ -2,7 +2,14 @@ import type { Mock } from 'vitest';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { drainMicrotasks } from '../../../testing/flush';
+import { drainMicrotasks, withFakeTimers } from '../../../testing/flush';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
+import { provideHttpClient, withXhr } from '@angular/common/http';
+import { CHANNELS } from '../archive/channels';
+import { SEARCH_URL } from '../../../testing/archive-http';
 
 import { AutomationService } from './automation.service';
 import { DesktopBounds } from '../window/desktop-bounds';
@@ -12,7 +19,49 @@ import {
   type WinampStateSnapshot,
 } from '../winamp/winamp.service';
 import { AmbienceService } from '../ambience/ambience';
+import { SurferService } from '../surfer/surfer.service';
+import { WeatherStarService } from '../weather-star/weather-star.service';
 import { defaultWinampWindows } from '../winamp/layout';
+
+function ambienceMock() {
+  return {
+    state: vi.fn(() => ({
+      sound: null,
+      volume: 0.5,
+      muted: false,
+      playing: false,
+    })),
+    play: vi.fn(),
+    stop: vi.fn(),
+    togglePlayback: vi.fn(),
+    shuffle: vi.fn(),
+    toggle: vi.fn(),
+    volumeUp: vi.fn(),
+    volumeDown: vi.fn(),
+  };
+}
+
+function surferMock() {
+  return {
+    currentChannel: vi.fn(() => CHANNELS[0]),
+    videoUrl: vi.fn(() => null),
+    autoSurf: vi.fn(() => false),
+    intervalMinutes: vi.fn(() => 5),
+    next: vi.fn(),
+    toggleAutoSurf: vi.fn(),
+    setInterval: vi.fn(),
+  };
+}
+
+function weatherMock() {
+  return {
+    activeAppId: vi.fn(() => 'ws4kp'),
+    location: vi.fn(() => 'Richmond, VA, USA'),
+    toggle: vi.fn(),
+    setActiveApp: vi.fn(),
+    updateLocation: vi.fn(),
+  };
+}
 
 function winampMock() {
   return {
@@ -53,10 +102,9 @@ describe('AutomationService', () => {
           provide: WinampService,
           useValue: winampMock(),
         },
-        {
-          provide: AmbienceService,
-          useValue: { togglePlayback: vi.fn() },
-        },
+        { provide: AmbienceService, useValue: ambienceMock() },
+        { provide: SurferService, useValue: surferMock() },
+        { provide: WeatherStarService, useValue: weatherMock() },
       ],
     });
   });
@@ -132,10 +180,9 @@ describe('AutomationService window commands and initialisation', () => {
           provide: WinampService,
           useValue: winampMock(),
         },
-        {
-          provide: AmbienceService,
-          useValue: { togglePlayback: vi.fn() },
-        },
+        { provide: AmbienceService, useValue: ambienceMock() },
+        { provide: SurferService, useValue: surferMock() },
+        { provide: WeatherStarService, useValue: weatherMock() },
       ],
     });
   });
@@ -231,10 +278,9 @@ describe('AutomationService Pop-up commands', () => {
           provide: WinampService,
           useValue: winampMock(),
         },
-        {
-          provide: AmbienceService,
-          useValue: { togglePlayback: vi.fn() },
-        },
+        { provide: AmbienceService, useValue: ambienceMock() },
+        { provide: SurferService, useValue: surferMock() },
+        { provide: WeatherStarService, useValue: weatherMock() },
       ],
     });
     TestBed.inject(AutomationService);
@@ -311,10 +357,9 @@ describe('AutomationService validation and command bus', () => {
           provide: WinampService,
           useValue: winampMock(),
         },
-        {
-          provide: AmbienceService,
-          useValue: { togglePlayback: vi.fn() },
-        },
+        { provide: AmbienceService, useValue: ambienceMock() },
+        { provide: SurferService, useValue: surferMock() },
+        { provide: WeatherStarService, useValue: weatherMock() },
       ],
     });
     TestBed.inject(AutomationService);
@@ -538,10 +583,9 @@ describe('AutomationService radio and Webamp commands', () => {
         { provide: MountService, useValue: { mount } },
         { provide: DesktopBounds, useValue: { element: desktop } },
         { provide: WinampService, useValue: winamp },
-        {
-          provide: AmbienceService,
-          useValue: { togglePlayback: vi.fn() },
-        },
+        { provide: AmbienceService, useValue: ambienceMock() },
+        { provide: SurferService, useValue: surferMock() },
+        { provide: WeatherStarService, useValue: weatherMock() },
       ],
     });
     TestBed.inject(AutomationService);
@@ -752,5 +796,417 @@ describe('AutomationService radio and Webamp commands', () => {
       selectedStation: selected,
     });
     expect(state.winampWindows).toEqual(winampWindows);
+  });
+});
+
+describe('AutomationService Ambience, Surfer, and Weather commands', () => {
+  let mount: Mock;
+  let desktop: HTMLDivElement;
+  let appRef: ApplicationRef;
+  let ambience: {
+    state: Mock;
+    play: Mock;
+    stop: Mock;
+    togglePlayback: Mock;
+    shuffle: Mock;
+    toggle: Mock;
+    volumeUp: Mock;
+    volumeDown: Mock;
+  };
+  let surfer: {
+    currentChannel: Mock;
+    videoUrl: Mock;
+    autoSurf: Mock;
+    intervalMinutes: Mock;
+    next: Mock;
+    toggleAutoSurf: Mock;
+    setInterval: Mock;
+  };
+  let weather: {
+    activeAppId: Mock;
+    location: Mock;
+    toggle: Mock;
+    setActiveApp: Mock;
+    updateLocation: Mock;
+  };
+
+  const becomeReady = async () => {
+    appRef.tick();
+    await drainMicrotasks();
+  };
+
+  const command = (action: string, args: unknown[] = []) =>
+    window.dispatchEvent(
+      new CustomEvent('x86:command', { detail: { action, args } }),
+    );
+
+  const ambienceState = {
+    sound: { path: 'a.mp3', name: 'A', creator: 'C' },
+    volume: 0.7,
+    muted: true,
+    playing: true,
+  };
+  const surferChannel = {
+    name: 'VHS Vault',
+    collections: ['vhsvault'],
+  };
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/');
+    desktop = document.createElement('div');
+    desktop.className = 'desktop-bounds';
+    document.body.append(desktop);
+    mount = vi.fn(() => ({ destroy: vi.fn() }));
+    ambience = {
+      state: vi.fn(() => ({
+        sound: null,
+        volume: 0.5,
+        muted: false,
+        playing: false,
+      })),
+      play: vi.fn(),
+      stop: vi.fn(),
+      togglePlayback: vi.fn(),
+      shuffle: vi.fn(),
+      toggle: vi.fn(),
+      volumeUp: vi.fn(),
+      volumeDown: vi.fn(),
+    };
+    surfer = {
+      currentChannel: vi.fn(() => surferChannel),
+      videoUrl: vi.fn(() => null),
+      autoSurf: vi.fn(() => false),
+      intervalMinutes: vi.fn(() => 5),
+      next: vi.fn(),
+      toggleAutoSurf: vi.fn(),
+      setInterval: vi.fn(),
+    };
+    weather = {
+      activeAppId: vi.fn(() => 'ws4kp'),
+      location: vi.fn(() => 'Richmond, VA, USA'),
+      toggle: vi.fn(),
+      setActiveApp: vi.fn(),
+      updateLocation: vi.fn(),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: MountService, useValue: { mount } },
+        { provide: DesktopBounds, useValue: { element: desktop } },
+        { provide: WinampService, useValue: winampMock() },
+        { provide: AmbienceService, useValue: ambience },
+        { provide: SurferService, useValue: surfer },
+        { provide: WeatherStarService, useValue: weather },
+      ],
+    });
+    TestBed.inject(AutomationService);
+    appRef = TestBed.inject(ApplicationRef);
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    Reflect.deleteProperty(window, 'x86');
+    desktop.remove();
+    window.history.replaceState(null, '', '/');
+    vi.restoreAllMocks();
+  });
+
+  it('exposes the ambience namespace with toggle/mute mappings and state', async () => {
+    await becomeReady();
+
+    window.x86.ambience.play();
+    window.x86.ambience.stop();
+    window.x86.ambience.toggle();
+    window.x86.ambience.shuffle();
+    window.x86.ambience.mute();
+    window.x86.ambience.volumeUp();
+    window.x86.ambience.volumeDown();
+
+    expect(ambience.play).toHaveBeenCalledOnce();
+    expect(ambience.stop).toHaveBeenCalledOnce();
+    expect(ambience.togglePlayback).toHaveBeenCalledOnce();
+    expect(ambience.shuffle).toHaveBeenCalledOnce();
+    expect(ambience.toggle).toHaveBeenCalledOnce();
+    expect(ambience.volumeUp).toHaveBeenCalledOnce();
+    expect(ambience.volumeDown).toHaveBeenCalledOnce();
+
+    ambience.state.mockReturnValue(ambienceState);
+    expect(window.x86.ambience.state()).toEqual(ambienceState);
+    expect(window.x86.getState().ambience).toEqual(ambienceState);
+  });
+
+  it('exposes the surfer and weather namespaces and delegates each call', async () => {
+    await becomeReady();
+
+    window.x86.surfer.next();
+    window.x86.surfer.toggleAutoSurf();
+    window.x86.surfer.setInterval(10);
+    window.x86.weather.toggle();
+    window.x86.weather.setApp('retro');
+    window.x86.weather.setLocation('Seattle, WA, USA');
+
+    expect(surfer.next).toHaveBeenCalledOnce();
+    expect(surfer.toggleAutoSurf).toHaveBeenCalledOnce();
+    expect(surfer.setInterval).toHaveBeenCalledWith(10);
+    expect(weather.toggle).toHaveBeenCalledOnce();
+    expect(weather.setActiveApp).toHaveBeenCalledWith('retro');
+    expect(weather.updateLocation).toHaveBeenCalledWith('Seattle, WA, USA');
+  });
+
+  it('ticks after each post-ready Ambience, Surfer, and Weather mutation', async () => {
+    await becomeReady();
+    const tick = vi.spyOn(appRef, 'tick').mockImplementation(() => {});
+
+    window.x86.ambience.play();
+    window.x86.ambience.stop();
+    window.x86.ambience.toggle();
+    window.x86.ambience.shuffle();
+    window.x86.ambience.mute();
+    window.x86.ambience.volumeUp();
+    window.x86.ambience.volumeDown();
+    window.x86.surfer.next();
+    window.x86.surfer.toggleAutoSurf();
+    window.x86.surfer.setInterval(5);
+    window.x86.weather.toggle();
+    window.x86.weather.setApp('retro');
+    window.x86.weather.setLocation('Seattle, WA, USA');
+
+    expect(tick).toHaveBeenCalledTimes(13);
+  });
+
+  it('mirrors namespace paths on x86:command and supports namespace state reads', async () => {
+    await becomeReady();
+    const errors = vi.fn();
+    window.addEventListener('x86:error', errors);
+    ambience.state.mockReturnValue(ambienceState);
+
+    command('ambience.play');
+    command('ambience.mute');
+    command('surfer.next');
+    command('surfer.setInterval', [15]);
+    command('weather.setApp', ['retro']);
+    command('weather.setLocation', ['Seattle, WA, USA']);
+    command('ambience.state');
+    command('surfer.state');
+
+    expect(ambience.play).toHaveBeenCalledOnce();
+    expect(ambience.toggle).toHaveBeenCalledOnce();
+    expect(surfer.next).toHaveBeenCalledOnce();
+    expect(surfer.setInterval).toHaveBeenCalledWith(15);
+    expect(weather.setActiveApp).toHaveBeenCalledWith('retro');
+    expect(weather.updateLocation).toHaveBeenCalledWith('Seattle, WA, USA');
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it('returns synchronous pre-ready namespace defaults without invoking services', () => {
+    expect(ambience.state).not.toHaveBeenCalled();
+    expect(surfer.next).not.toHaveBeenCalled();
+    expect(weather.toggle).not.toHaveBeenCalled();
+
+    expect(window.x86.ambience.state()).toEqual({
+      sound: null,
+      volume: 0.5,
+      muted: false,
+      playing: false,
+    });
+    expect(window.x86.surfer.state()).toEqual({
+      channel: {
+        name: 'Somewhat Commercial',
+        collections: [
+          'vhscommercials',
+          'vhsopenings',
+          'vhstrailers',
+          'classic_tv_commercials',
+          'movie_trailers',
+        ],
+      },
+      autoSurf: false,
+      intervalMinutes: 5,
+      videoUrl: null,
+    });
+    expect(window.x86.getState().surfer).toEqual(window.x86.surfer.state());
+    expect(ambience.state).not.toHaveBeenCalled();
+    expect(surfer.next).not.toHaveBeenCalled();
+    expect(weather.toggle).not.toHaveBeenCalled();
+  });
+
+  it('queues namespace mutations before ready in arrival order and flushes them', async () => {
+    const order: string[] = [];
+    ambience.play.mockImplementation(() => order.push('ambience.play'));
+    surfer.next.mockImplementation(() => order.push('surfer.next'));
+    weather.toggle.mockImplementation(() => order.push('weather.toggle'));
+
+    window.x86.ambience.play();
+    window.x86.surfer.next();
+    window.x86.weather.toggle();
+
+    expect(order).toEqual([]);
+    expect(window.x86.getState().ready).toBe(false);
+
+    await becomeReady();
+
+    expect(order).toEqual(['ambience.play', 'surfer.next', 'weather.toggle']);
+    expect(window.x86.getState().ready).toBe(true);
+  });
+
+  it('reports queued namespace failures via x86:error and continues', async () => {
+    const errors: { action: string; message: string }[] = [];
+    window.addEventListener('x86:error', (event) => {
+      errors.push((event as CustomEvent).detail);
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    surfer.setInterval.mockImplementation(() => {
+      throw new RangeError(
+        'Unsupported auto-surf interval 2. Expected one of 1, 5, 10, 15, 30 minutes.',
+      );
+    });
+    weather.setActiveApp.mockImplementation(() => {
+      throw new Error('Unknown Weather source "nope"');
+    });
+
+    window.x86.surfer.setInterval(2);
+    window.x86.weather.setApp('nope');
+    window.x86.ambience.play();
+
+    await becomeReady();
+
+    expect(errors).toEqual([
+      {
+        action: 'surfer.setInterval',
+        message:
+          'Unsupported auto-surf interval 2. Expected one of 1, 5, 10, 15, 30 minutes.',
+      },
+      { action: 'weather.setApp', message: 'Unknown Weather source "nope"' },
+    ]);
+    expect(ambience.play).toHaveBeenCalledOnce();
+  });
+
+  it('throws synchronously for invalid namespace input while x86:command reports via x86:error', async () => {
+    const errors: { action: string; message: string }[] = [];
+    window.addEventListener('x86:error', (event) => {
+      errors.push((event as CustomEvent).detail);
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await becomeReady();
+    surfer.setInterval.mockImplementation(() => {
+      throw new RangeError('Unsupported auto-surf interval 2.');
+    });
+    weather.setActiveApp.mockImplementation(() => {
+      throw new Error('Unknown Weather source "nope"');
+    });
+
+    expect(() => window.x86.surfer.setInterval(2)).toThrow(
+      /Unsupported auto-surf interval 2/,
+    );
+    expect(() => window.x86.weather.setApp('nope')).toThrow(
+      /Unknown Weather source "nope"/,
+    );
+    expect(() => command('surfer.setInterval', [2])).not.toThrow();
+    expect(() => command('weather.setApp', ['nope'])).not.toThrow();
+
+    expect(errors).toEqual([
+      {
+        action: 'surfer.setInterval',
+        message: 'Unsupported auto-surf interval 2.',
+      },
+      { action: 'weather.setApp', message: 'Unknown Weather source "nope"' },
+    ]);
+  });
+
+  it('returns the complete plain JSON-serializable snapshot when ready', async () => {
+    await becomeReady();
+    ambience.state.mockReturnValue(ambienceState);
+    surfer.currentChannel.mockReturnValue(surferChannel);
+    surfer.videoUrl.mockReturnValue('https://archive.org/download/item/a.mp4');
+    surfer.autoSurf.mockReturnValue(true);
+    surfer.intervalMinutes.mockReturnValue(15);
+    weather.activeAppId.mockReturnValue('retro');
+    weather.location.mockReturnValue('Seattle, WA, USA');
+
+    const state = window.x86.getState();
+
+    expect(state.ambience).toEqual(ambienceState);
+    expect(state.surfer).toEqual({
+      channel: surferChannel,
+      autoSurf: true,
+      intervalMinutes: 15,
+      videoUrl: 'https://archive.org/download/item/a.mp4',
+    });
+    expect(state.weather).toEqual({
+      app: 'retro',
+      location: 'Seattle, WA, USA',
+    });
+    expect(JSON.parse(JSON.stringify(state))).toEqual(state);
+  });
+});
+
+describe('AutomationService Surfer integration without a Window', () => {
+  let mount: Mock;
+  let desktop: HTMLDivElement;
+  let appRef: ApplicationRef;
+  let httpMock: HttpTestingController;
+
+  const becomeReady = async () => {
+    appRef.tick();
+    await drainMicrotasks();
+  };
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/');
+    desktop = document.createElement('div');
+    desktop.className = 'desktop-bounds';
+    document.body.append(desktop);
+    mount = vi.fn(() => ({ destroy: vi.fn() }));
+  });
+
+  afterEach(() => {
+    httpMock?.verify();
+    TestBed.resetTestingModule();
+    Reflect.deleteProperty(window, 'x86');
+    desktop.remove();
+    window.history.replaceState(null, '', '/');
+    vi.restoreAllMocks();
+  });
+
+  it('loads no Surfer video before ready and drives next/auto-surf/interval with no Window open', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(withXhr()),
+        provideHttpClientTesting(),
+        { provide: MountService, useValue: { mount } },
+        { provide: DesktopBounds, useValue: { element: desktop } },
+        { provide: WinampService, useValue: winampMock() },
+      ],
+    });
+    TestBed.inject(AutomationService);
+    appRef = TestBed.inject(ApplicationRef);
+    httpMock = TestBed.inject(HttpTestingController);
+
+    expect(window.x86.surfer.state().videoUrl).toBeNull();
+    httpMock.expectNone((r) => r.url === SEARCH_URL);
+
+    await becomeReady();
+    httpMock.expectNone((r) => r.url === SEARCH_URL);
+
+    await withFakeTimers(async () => {
+      window.x86.surfer.toggleAutoSurf();
+      window.x86.surfer.setInterval(10);
+      expect(window.x86.getState().surfer.autoSurf).toBe(true);
+      expect(window.x86.getState().surfer.intervalMinutes).toBe(10);
+      expect(window.x86.listWindows()).toEqual([]);
+
+      vi.advanceTimersByTime(10 * 60_000);
+      expect(window.x86.surfer.state().channel).toEqual(CHANNELS[1]);
+      expect(window.x86.surfer.state().videoUrl).toBeNull();
+
+      // The auto-surf timer started a real archive fetch without any Window.
+      expect(
+        httpMock.match((r) => r.url === SEARCH_URL).length,
+      ).toBeGreaterThan(0);
+
+      expect(() => window.x86.surfer.setInterval(2)).toThrow(
+        /Unsupported auto-surf interval 2/,
+      );
+    });
   });
 });
