@@ -17,10 +17,28 @@
   padding-inline: 14%;
 }
 
+/*
+ * These wrappers stretch to the Surfer so percentage margins can position
+ * their controls, but must not swallow pointer events meant for the marquee.
+ */
+#surf-button-container,
+#auto-surf-toggle-container,
+#auto-surf-interval-container {
+  pointer-events: none;
+}
+
 #surf-button-container {
   padding-top: 98%;
   padding-left: 7%;
   font-size: 2.5cqw;
+}
+
+#surf-button-container button:not(:disabled) {
+  cursor: pointer;
+}
+
+#surf-button-container button:disabled {
+  cursor: not-allowed;
 }
 
 #surf-info-container {
@@ -49,8 +67,9 @@
 .auto-surf-toggle,
 .auto-surf-interval {
   /*
-   * Flat system.css overrides: strip the library's button/select border-image,
+   * Flat system.css overrides: strip the library's .btn/select border-image,
    * border, box-shadow and radius so only solid black/white contrast remains.
+   * The monochrome marquee look is a deliberate app requirement.
    */
   display: block;
   box-sizing: border-box;
@@ -67,6 +86,7 @@
   font-family: Chicago_12;
   font-size: 2.1cqw;
   line-height: 3cqw;
+  pointer-events: auto;
 }
 
 /* Auto is the inverse of the marquee field: white off, black when enabled. */
@@ -81,23 +101,32 @@
   color: var(--primary);
 }
 
+/* system.css .btn:active adds a 6px radius; the flat slot control keeps 0. */
 .auto-surf-toggle:active {
   border-radius: 0;
 }
 
+/*
+ * system.css gives select a 10rem field, 20px left padding, a white-backed
+ * arrow and border/shadow styling. The slot needs a compact black field with
+ * a white caret, so only the caret artwork is replaced here.
+ */
 .auto-surf-interval {
   appearance: none;
   -webkit-appearance: none;
   -moz-appearance: none;
-  padding-right: 4cqw;
+  padding-right: var(--element-spacing);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 5'%3E%3Cpath fill='%23fff' d='M0 0h8L4 5z'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-position: right 1.2cqw center;
+  background-position: right var(--grouped-element-spacing) center;
   background-size: 2cqw 1.25cqw;
   cursor: pointer;
 }
 
-/* Disabled controls keep their field and only grey the text. */
+/*
+ * system.css styles disabled .btn with a white field and has no disabled
+ * select rule. Both controls keep their flat field and only grey their type.
+ */
 .auto-surf-toggle:disabled,
 .auto-surf-interval:disabled {
   color: var(--disabled);

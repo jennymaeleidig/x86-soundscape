@@ -37,27 +37,35 @@ const isAutoSurfInterval = (value: number): value is AutoSurfInterval =>
   styleUrl: './surfer.component.css',
 })
 export class SurferComponent implements OnInit, OnDestroy {
+  private readonly currentChannelState = signal<Channel>(CHANNELS[0]);
+
   // The Surfer holds the Channel itself — no index beside it — so the label
   // it prints is the Channel it is showing and cannot go stale.
-  readonly currentChannel = signal<Channel>(CHANNELS[0]);
+  readonly currentChannel = this.currentChannelState.asReadonly();
+
+  private readonly videoState = signal<Observable<VideoData> | null>(null);
 
   // The current video source; replacing it starts the next archive fetch.
-  readonly video = signal<Observable<VideoData> | null>(null);
+  readonly video = this.videoState.asReadonly();
 
   readonly autoSurfIntervals = AUTO_SURF_INTERVALS;
 
-  readonly autoSurf = signal(false);
+  private readonly autoSurfState = signal(false);
 
-  readonly autoIntervalMinutes = signal<AutoSurfInterval>(
+  readonly autoSurf = this.autoSurfState.asReadonly();
+
+  private readonly autoIntervalMinutesState = signal<AutoSurfInterval>(
     DEFAULT_AUTO_SURF_INTERVAL,
   );
+
+  readonly autoIntervalMinutes = this.autoIntervalMinutesState.asReadonly();
 
   private readonly archive = inject(ArchiveService);
 
   private autoSurfTimer: ReturnType<typeof setTimeout> | undefined;
 
   ngOnInit() {
-    this.video.set(this.fetchVideo());
+    this.videoState.set(this.fetchVideo());
   }
 
   ngOnDestroy() {
@@ -65,14 +73,14 @@ export class SurferComponent implements OnInit, OnDestroy {
   }
 
   changeChannel() {
-    const next = CHANNELS.indexOf(this.currentChannel()) + 1;
-    this.currentChannel.set(CHANNELS[next % CHANNELS.length]);
-    this.video.set(this.fetchVideo());
+    const next = CHANNELS.indexOf(this.currentChannelState()) + 1;
+    this.currentChannelState.set(CHANNELS[next % CHANNELS.length]);
+    this.videoState.set(this.fetchVideo());
     this.syncAutoSurfTimer();
   }
 
   toggleAutoSurf() {
-    this.autoSurf.update((enabled) => !enabled);
+    this.autoSurfState.update((enabled) => !enabled);
     this.syncAutoSurfTimer();
   }
 
@@ -83,23 +91,23 @@ export class SurferComponent implements OnInit, OnDestroy {
     const minutes = Number(target.value);
     if (!isAutoSurfInterval(minutes)) return;
 
-    this.autoIntervalMinutes.set(minutes);
+    this.autoIntervalMinutesState.set(minutes);
     this.syncAutoSurfTimer();
   }
 
   getTooltip(title: string, uploader: string): string {
-    return `Now Playing: ${title} by ${uploader} on the ${this.currentChannel().name} channel.`;
+    return `Now Playing: ${title} by ${uploader} on the ${this.currentChannelState().name} channel.`;
   }
 
   private fetchVideo(): Observable<VideoData> {
     // Fetch a random video directly from archive.org via ArchiveService.
     // retry(5) handles transient network failures; degenerate-page retries
     // are absorbed inside the service (up to 3 page attempts).
-    return this.archive.randomVideo(this.currentChannel()).pipe(retry(5));
+    return this.archive.randomVideo(this.currentChannelState()).pipe(retry(5));
   }
 
   private syncAutoSurfTimer() {
-    if (!this.autoSurf()) {
+    if (!this.autoSurfState()) {
       this.clearAutoSurfTimer();
       return;
     }
@@ -110,9 +118,9 @@ export class SurferComponent implements OnInit, OnDestroy {
     this.clearAutoSurfTimer();
     this.autoSurfTimer = setTimeout(() => {
       this.autoSurfTimer = undefined;
-      if (!this.autoSurf()) return;
+      if (!this.autoSurfState()) return;
       this.changeChannel();
-    }, this.autoIntervalMinutes() * 60_000);
+    }, this.autoIntervalMinutesState() * 60_000);
   }
 
   private clearAutoSurfTimer() {
