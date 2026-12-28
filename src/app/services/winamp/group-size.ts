@@ -49,14 +49,6 @@ export interface BoxBounds {
   height: number;
 }
 
-/** The smallest axis-aligned rectangle containing every supplied rectangle. */
-export interface BoundsUnion extends BoxBounds {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
-
 /** A closed window's neutral box, as the engine's window map expects it. */
 export function emptyWindowBox(): WindowBox {
   return {
@@ -84,7 +76,7 @@ export function windowPixelSize(
 }
 
 /** The smallest rectangle containing every supplied box, or null for none. */
-export function unionBounds(boxes: readonly BoxBounds[]): BoundsUnion | null {
+export function unionBounds(boxes: readonly BoxBounds[]): BoxBounds | null {
   if (boxes.length === 0) {
     return null;
   }
@@ -99,10 +91,6 @@ export function unionBounds(boxes: readonly BoxBounds[]): BoundsUnion | null {
     bottom = Math.max(bottom, box.y + box.height);
   }
   return {
-    left,
-    top,
-    right,
-    bottom,
     x: left,
     y: top,
     width: right - left,

@@ -89,12 +89,12 @@ export function wireStationLink(
 ): { unsubscribe(): void } {
   let applyingFromUrl = false;
 
-  const withCurrentQuery = (path: string): string =>
+  const withCurrentSearchAndHash = (path: string): string =>
     `${path}${url.search()}${url.hash()}`;
 
   const canonicalizeOffLink = (): void => {
     if (url.pathname() !== '/') {
-      url.replace(withCurrentQuery('/'));
+      url.replace(withCurrentSearchAndHash('/'));
     }
     applyingFromUrl = true;
     try {
@@ -127,7 +127,7 @@ export function wireStationLink(
     const station = engine.selectedStation();
     const path = station ? stationPath(station) : '/';
     if (url.pathname() !== path) {
-      url.replace(withCurrentQuery(path));
+      url.replace(withCurrentSearchAndHash(path));
     }
   });
 

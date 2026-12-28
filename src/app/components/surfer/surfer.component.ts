@@ -32,6 +32,12 @@ export class SurferComponent implements OnInit {
     () => this.surfer.state().intervalMinutes,
   );
 
+  readonly tooltip = computed(() => {
+    const video = this.video();
+    if (!video) return '';
+    return `Now Playing: ${video.title} by ${video.uploader} on the ${this.currentChannel().name} channel.`;
+  });
+
   constructor(private readonly surfer: SurferService) {}
 
   ngOnInit() {
@@ -51,9 +57,5 @@ export class SurferComponent implements OnInit {
     if (!(target instanceof HTMLSelectElement)) return;
 
     this.surfer.setInterval(Number(target.value));
-  }
-
-  getTooltip(title: string, uploader: string): string {
-    return `Now Playing: ${title} by ${uploader} on the ${this.currentChannel().name} channel.`;
   }
 }

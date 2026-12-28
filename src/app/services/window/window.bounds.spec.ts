@@ -157,7 +157,7 @@ describe('Window bounds through the mounted Window', () => {
     appRef.tick();
 
     expect(frame().style.width).toBe('300px');
-    expect(frame().style.minWidth).toBe('0px');
+    expect(frame().classList).toContain('explicit-width');
 
     vi.spyOn(desktop, 'getBoundingClientRect').mockReturnValue(
       rect(0, 0, 1000, 500),
@@ -205,6 +205,93 @@ describe('Window bounds through the mounted Window', () => {
     expect(service.listWindows()[0].bounds).toEqual({
       x: 30,
       y: 20,
+      w: 420,
+      h: 310,
+    });
+  });
+
+  it('does not seed explicit width or height from the initial automatic measurement', () => {
+    const observe = stubResizeObserver();
+
+    service.open(options);
+    const frameElement = frame();
+    vi.spyOn(desktop, 'getBoundingClientRect').mockReturnValue(
+      rect(0, 0, 1000, 800),
+    );
+    vi.spyOn(frameElement, 'getBoundingClientRect').mockReturnValue(
+      rect(50, 60, 300, 200),
+    );
+    appRef.tick();
+    observe();
+
+    expect(frameElement.style.width).toBe('');
+    expect(frameElement.style.height).toBe('50%');
+
+    service.setBounds(FeatureId.About, { x: 30 });
+    appRef.tick();
+
+    expect(frameElement.style.width).toBe('');
+    expect(frameElement.style.height).toBe('50%');
+    expect(service.listWindows()[0].bounds).toEqual({
+      x: 30,
+      y: 60,
+      w: 300,
+      h: 200,
+    });
+  });
+
+  it('commits a manual resize of a Window opened without explicit bounds and keeps it through setBounds and drag', () => {
+    const observe = stubResizeObserver();
+
+    service.open(options);
+    appRef.tick();
+    const frameElement = frame();
+
+    vi.spyOn(desktop, 'getBoundingClientRect').mockReturnValue(
+      rect(0, 0, 1000, 800),
+    );
+    const frameRect = vi
+      .spyOn(frameElement, 'getBoundingClientRect')
+      .mockReturnValue(rect(50, 60, 420, 310));
+    observe();
+    appRef.tick();
+
+    expect(frameElement.style.width).toBe('420px');
+    expect(frameElement.style.height).toBe('310px');
+
+    service.setBounds(FeatureId.About, { x: 30 });
+    appRef.tick();
+
+    expect(frameElement.style.left).toBe('30px');
+    expect(frameElement.style.width).toBe('420px');
+    expect(frameElement.style.height).toBe('310px');
+    expect(service.listWindows()[0].bounds).toEqual({
+      x: 30,
+      y: 60,
+      w: 420,
+      h: 310,
+    });
+
+    const ng = (
+      globalThis as unknown as {
+        ng?: { getComponent(element: Element): unknown };
+      }
+    ).ng;
+    expect(ng).toBeDefined();
+    const component = ng!.getComponent(frameElement.parentElement!) as {
+      onDragEnded(event: { source: { reset(): void } }): void;
+    };
+    frameRect.mockReturnValue(rect(70, 100, 420, 310));
+    component.onDragEnded({ source: { reset: vi.fn() } });
+    appRef.tick();
+
+    expect(frameElement.style.left).toBe('70px');
+    expect(frameElement.style.top).toBe('100px');
+    expect(frameElement.style.width).toBe('420px');
+    expect(frameElement.style.height).toBe('310px');
+    expect(service.listWindows()[0].bounds).toEqual({
+      x: 70,
+      y: 100,
       w: 420,
       h: 310,
     });

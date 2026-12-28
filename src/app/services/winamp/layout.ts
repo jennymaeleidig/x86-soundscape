@@ -1,3 +1,5 @@
+import { isRecord } from '../guards';
+
 /** The four Webamp windows automation addresses by id. */
 export const WINAMP_WINDOW_IDS = [
   'main',
@@ -45,10 +47,6 @@ export function defaultWinampWindows(): WinampWindowsState {
 
 export function isWinampWindowId(value: string): value is WinampWindowId {
   return (WINAMP_WINDOW_IDS as readonly string[]).includes(value);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function isValidPoint(value: unknown): value is WinampPoint {

@@ -49,15 +49,9 @@ export class WindowService {
    * The Active Window, or null when none is open: the last entry in the open
    * set, derived from the same signal the collection is published through.
    */
-  readonly activeWindow = computed<WindowSnapshot | null>(() => {
-    const active = this.openWindows().at(-1);
-    if (!active) return null;
-    return {
-      id: externalFeatureId(active.options.id),
-      active: true,
-      bounds: this.effectiveBounds(active),
-    };
-  });
+  readonly activeWindow = computed<WindowSnapshot | null>(
+    () => this.state().at(-1) ?? null,
+  );
 
   /** Every open Window, in open-set order, with its lowercase external id and resolved bounds. */
   readonly state = computed<readonly WindowSnapshot[]>(() => {
@@ -94,6 +88,9 @@ export class WindowService {
    */
   open(options: Options, bounds?: WindowBounds): void {
     if (this.isOpen(options.id)) {
+      if (bounds !== undefined) {
+        this.setBounds(options.id, bounds);
+      }
       this.raise(options.id);
       return;
     }
@@ -241,13 +238,17 @@ export class WindowService {
   }
 
   /**
-   * The Window's live geometry feeds the measured record. A real manual resize
-   * moves an explicitly sized Window past the rounding tolerance, so that new
-   * size commits into the explicit field and survives later change detection.
-   * A difference within a pixel is measurement rounding (or subpixel layout)
+   * The Window's live geometry feeds the measured record. The first automatic
+   * measurement is only a baseline and does not seed explicit bounds, so the
+   * cascade and shape defaults stay in charge. After that, a real manual
+   * resize moves the measurement past the rounding tolerance — including on a
+   * Window opened with no explicit size — and commits the new width/height
+   * into the explicit record so it survives later change detection. A
+   * difference within a pixel is measurement rounding (or subpixel layout)
    * and keeps the programmatic explicit bound authoritative.
    */
   private reportMeasured(open: OpenWindow, measured: WindowBounds): void {
+    const previousMeasured = open.measuredBounds();
     const nextMeasured = suppliedBounds(measured);
     open.measuredBounds.update((current) => ({ ...current, ...nextMeasured }));
 
@@ -256,14 +257,17 @@ export class WindowService {
     let changed = false;
     for (const key of ['w', 'h'] as const) {
       const value = nextMeasured[key];
+      if (value === undefined || !Number.isFinite(value) || value <= 0) {
+        continue;
+      }
       const current = explicit[key];
-      if (
-        value !== undefined &&
-        Number.isFinite(value) &&
-        value > 0 &&
-        current !== undefined &&
-        Math.abs(value - current) >= MEASUREMENT_ROUNDING_TOLERANCE
-      ) {
+      const previous = previousMeasured[key];
+      const resized =
+        current !== undefined
+          ? Math.abs(value - current) >= MEASUREMENT_ROUNDING_TOLERANCE
+          : previous !== undefined &&
+            Math.abs(value - previous) >= MEASUREMENT_ROUNDING_TOLERANCE;
+      if (resized) {
         nextExplicit[key] = value;
         changed = true;
       }

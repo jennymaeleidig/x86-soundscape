@@ -32,3 +32,12 @@
     top: calc(2 * var(--element-spacing) + var(--cascade-n, 0) * 8%);
   }
 }
+
+/*
+ * system.css gives .window min-width: 320px. Explicit programmatic bounds are
+ * the app's source of truth and a preset may resolve narrower than that, so
+ * release the library floor only when a width was supplied explicitly.
+ */
+.window.explicit-width {
+  min-width: 0;
+}

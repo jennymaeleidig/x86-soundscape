@@ -5,6 +5,7 @@
   [ngClass]="[
     isActive() ? 'z-5' : 'z-0',
     shape() === 'text' ? 'w-[min(25%,90vw)] resize' : 'max-w-[90vw]',
+    hasExplicitWidth() ? 'explicit-width' : '',
   ]"
   cdkDragBoundary=".desktop-bounds"
   cdkDrag

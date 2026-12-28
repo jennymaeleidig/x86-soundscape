@@ -309,8 +309,8 @@ describe('SurferComponent', () => {
 
     // The tooltip prints the held Channel's name — the literal wording, so a
     // stale label fails this test rather than passing tautologically.
-    expect(component.getTooltip('T', 'U')).toBe(
-      'Now Playing: T by U on the Somewhat Commercial channel.',
+    expect(component.tooltip()).toBe(
+      'Now Playing: No title available by Unknown uploader on the Somewhat Commercial channel.',
     );
   });
 
