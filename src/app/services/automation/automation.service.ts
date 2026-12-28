@@ -4,7 +4,10 @@ import {
   OnDestroy,
   afterNextRender,
 } from '@angular/core';
-import { CHANNELS } from '../archive/channels';
+import { CHANNELS, type Channel } from '../archive/channels';
+import { AmbienceService } from '../ambience/ambience';
+import { SurferService } from '../surfer/surfer.service';
+import { WeatherStarService } from '../weather-star/weather-star.service';
 import { FeatureRegistry } from '../feature/feature-registry';
 import { FeatureId, type Feature } from '../feature/feature';
 import { PopUpService } from '../pop-up/pop-up.service';
@@ -13,7 +16,13 @@ import { WindowService } from '../window/window.service';
 import { WinampService } from '../winamp/winamp.service';
 import { defaultWinampWindows } from '../winamp/layout';
 import type { WinampLayout } from '../winamp/layout';
-import type { AutomationState, X86AutomationApi } from './automation.types';
+import type {
+  AmbienceStateSnapshot,
+  AutomationState,
+  SurferStateSnapshot,
+  WeatherStateSnapshot,
+  X86AutomationApi,
+} from './automation.types';
 import type { WindowBounds, WindowSnapshot } from '../window/window.bounds';
 
 const DEFAULT_VOLUME = 0.5;
@@ -30,6 +39,10 @@ interface QueuedMutation {
 interface ActionEntry {
   read: boolean;
   invoke: (args: unknown[]) => unknown;
+}
+
+function plainChannel(channel: Channel): Channel {
+  return { name: channel.name, collections: [...channel.collections] };
 }
 
 function featureName(id: FeatureId): string {
@@ -110,6 +123,9 @@ export class AutomationService implements OnDestroy {
     private readonly popUps: PopUpService,
     private readonly features: FeatureRegistry,
     private readonly winamp: WinampService,
+    private readonly ambienceService: AmbienceService,
+    private readonly surferService: SurferService,
+    private readonly weatherService: WeatherStarService,
   ) {
     this.api = {
       open: (id, bounds) => this.open(id, bounds),
@@ -128,6 +144,27 @@ export class AutomationService implements OnDestroy {
       prev: () => this.prev(),
       reopenWinamp: () => this.reopenWinamp(),
       setWinampLayout: (layout) => this.setWinampLayout(layout),
+      ambience: {
+        play: () => this.ambiencePlay(),
+        stop: () => this.ambienceStop(),
+        toggle: () => this.ambienceToggle(),
+        shuffle: () => this.ambienceShuffle(),
+        mute: () => this.ambienceMute(),
+        volumeUp: () => this.ambienceVolumeUp(),
+        volumeDown: () => this.ambienceVolumeDown(),
+        state: () => this.ambienceSnapshot(),
+      },
+      surfer: {
+        next: () => this.surferNext(),
+        toggleAutoSurf: () => this.surferToggleAutoSurf(),
+        setInterval: (minutes) => this.surferSetInterval(minutes),
+        state: () => this.surferSnapshot(),
+      },
+      weather: {
+        toggle: () => this.weatherToggle(),
+        setApp: (id) => this.weatherSetApp(id),
+        setLocation: (location) => this.weatherSetLocation(location),
+      },
       getState: () => this.getState(),
     };
 
@@ -158,6 +195,31 @@ export class AutomationService implements OnDestroy {
     this.registerCommand('reopenWinamp', () => this.reopenWinamp());
     this.registerCommand('setWinampLayout', (args) =>
       this.setWinampLayout(args[0] as WinampLayout),
+    );
+    this.registerCommand('ambience.play', () => this.ambiencePlay());
+    this.registerCommand('ambience.stop', () => this.ambienceStop());
+    this.registerCommand('ambience.toggle', () => this.ambienceToggle());
+    this.registerCommand('ambience.shuffle', () => this.ambienceShuffle());
+    this.registerCommand('ambience.mute', () => this.ambienceMute());
+    this.registerCommand('ambience.volumeUp', () => this.ambienceVolumeUp());
+    this.registerCommand('ambience.volumeDown', () =>
+      this.ambienceVolumeDown(),
+    );
+    this.registerRead('ambience.state', () => this.ambienceSnapshot());
+    this.registerCommand('surfer.next', () => this.surferNext());
+    this.registerCommand('surfer.toggleAutoSurf', () =>
+      this.surferToggleAutoSurf(),
+    );
+    this.registerCommand('surfer.setInterval', (args) =>
+      this.surferSetInterval(args[0] as number),
+    );
+    this.registerRead('surfer.state', () => this.surferSnapshot());
+    this.registerCommand('weather.toggle', () => this.weatherToggle());
+    this.registerCommand('weather.setApp', (args) =>
+      this.weatherSetApp(args[0] as string),
+    );
+    this.registerCommand('weather.setLocation', (args) =>
+      this.weatherSetLocation(args[0] as string),
     );
     this.registerRead('getState', () => this.getState());
 
@@ -282,6 +344,131 @@ export class AutomationService implements OnDestroy {
     });
   }
 
+  ambiencePlay(): void {
+    this.mutate('ambience.play', () => {
+      this.ambienceService.play();
+    });
+  }
+
+  ambienceStop(): void {
+    this.mutate('ambience.stop', () => {
+      this.ambienceService.stop();
+    });
+  }
+
+  ambienceToggle(): void {
+    this.mutate('ambience.toggle', () => {
+      this.ambienceService.togglePlayback();
+    });
+  }
+
+  ambienceShuffle(): void {
+    this.mutate('ambience.shuffle', () => {
+      this.ambienceService.shuffle();
+    });
+  }
+
+  ambienceMute(): void {
+    this.mutate('ambience.mute', () => {
+      this.ambienceService.toggle();
+    });
+  }
+
+  ambienceVolumeUp(): void {
+    this.mutate('ambience.volumeUp', () => {
+      this.ambienceService.volumeUp();
+    });
+  }
+
+  ambienceVolumeDown(): void {
+    this.mutate('ambience.volumeDown', () => {
+      this.ambienceService.volumeDown();
+    });
+  }
+
+  ambienceSnapshot(): AmbienceStateSnapshot {
+    if (!this.ready) {
+      return {
+        sound: null,
+        volume: DEFAULT_VOLUME,
+        muted: false,
+        playing: false,
+      };
+    }
+    const state = this.ambienceService.state();
+    return {
+      sound: state.sound ? { ...state.sound } : null,
+      volume: state.volume,
+      muted: state.muted,
+      playing: state.playing,
+    };
+  }
+
+  surferNext(): void {
+    this.mutate('surfer.next', () => {
+      this.surferService.next();
+    });
+  }
+
+  surferToggleAutoSurf(): void {
+    this.mutate('surfer.toggleAutoSurf', () => {
+      this.surferService.toggleAutoSurf();
+    });
+  }
+
+  surferSetInterval(minutes: number): void {
+    this.mutate('surfer.setInterval', () => {
+      this.surferService.setInterval(minutes);
+    });
+  }
+
+  surferSnapshot(): SurferStateSnapshot {
+    if (!this.ready) {
+      return {
+        channel: plainChannel(CHANNELS[0]),
+        autoSurf: false,
+        intervalMinutes: DEFAULT_SURF_INTERVAL,
+        videoUrl: null,
+      };
+    }
+    return {
+      channel: plainChannel(this.surferService.currentChannel()),
+      autoSurf: this.surferService.autoSurf(),
+      intervalMinutes: this.surferService.intervalMinutes(),
+      videoUrl: this.surferService.videoUrl(),
+    };
+  }
+
+  weatherToggle(): void {
+    this.mutate('weather.toggle', () => {
+      this.weatherService.toggle();
+    });
+  }
+
+  weatherSetApp(id: string): void {
+    this.mutate('weather.setApp', () => {
+      this.weatherService.setActiveApp(id);
+    });
+  }
+
+  weatherSetLocation(location: string): void {
+    this.mutate('weather.setLocation', () => {
+      this.weatherService.updateLocation(location);
+    });
+  }
+
+  weatherSnapshot(): WeatherStateSnapshot {
+    if (!this.ready) {
+      return {
+        app: DEFAULT_WEATHER_APP,
+        location: DEFAULT_WEATHER_LOCATION,
+      };
+    }
+    return {
+      app: this.weatherService.activeAppId(),
+      location: this.weatherService.location(),
+    };
+  }
   getState(): AutomationState {
     const winamp = this.ready ? this.winamp.getState() : null;
     return {
@@ -300,25 +487,9 @@ export class AutomationService implements OnDestroy {
             selectedStation: null,
           },
       winampWindows: winamp ? winamp.winampWindows : defaultWinampWindows(),
-      ambience: {
-        sound: null,
-        volume: DEFAULT_VOLUME,
-        muted: false,
-        playing: false,
-      },
-      surfer: {
-        channel: {
-          name: CHANNELS[0].name,
-          collections: [...CHANNELS[0].collections],
-        },
-        autoSurf: false,
-        intervalMinutes: DEFAULT_SURF_INTERVAL,
-        videoUrl: null,
-      },
-      weather: {
-        app: DEFAULT_WEATHER_APP,
-        location: DEFAULT_WEATHER_LOCATION,
-      },
+      ambience: this.ambienceSnapshot(),
+      surfer: this.surferSnapshot(),
+      weather: this.weatherSnapshot(),
     };
   }
 

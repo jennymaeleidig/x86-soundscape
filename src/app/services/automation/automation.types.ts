@@ -55,6 +55,30 @@ export interface AutomationState {
   weather: WeatherStateSnapshot;
 }
 
+export interface AmbienceAutomationApi {
+  play(): void;
+  stop(): void;
+  toggle(): void;
+  shuffle(): void;
+  mute(): void;
+  volumeUp(): void;
+  volumeDown(): void;
+  state(): AmbienceStateSnapshot;
+}
+
+export interface SurferAutomationApi {
+  next(): void;
+  toggleAutoSurf(): void;
+  setInterval(minutes: number): void;
+  state(): SurferStateSnapshot;
+}
+
+export interface WeatherAutomationApi {
+  toggle(): void;
+  setApp(id: string): void;
+  setLocation(location: string): void;
+}
+
 /** The surface attached at window.x86. */
 export interface X86AutomationApi {
   open(id: string, bounds?: WindowBounds): void;
@@ -73,6 +97,9 @@ export interface X86AutomationApi {
   prev(): void;
   reopenWinamp(): void;
   setWinampLayout(layout: WinampLayout): void;
+  ambience: AmbienceAutomationApi;
+  surfer: SurferAutomationApi;
+  weather: WeatherAutomationApi;
   getState(): AutomationState;
 }
 
