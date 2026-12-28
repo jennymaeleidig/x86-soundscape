@@ -6,21 +6,38 @@ import {
 } from './station-link';
 
 class RecordingUrl implements StationLinkUrl {
-  path: string;
+  path = '/';
+  searchValue = '';
+  hashValue = '';
   writes: string[] = [];
   popstates = new Set<() => void>();
 
   constructor(path = '/') {
-    this.path = path;
+    this.setAddress(path);
   }
 
   pathname(): string {
     return this.path;
   }
 
+  search(): string {
+    return this.searchValue;
+  }
+
+  hash(): string {
+    return this.hashValue;
+  }
+
   replace(path: string): void {
     this.writes.push(path);
-    this.path = path;
+    this.setAddress(path);
+  }
+
+  private setAddress(path: string): void {
+    const parsed = new URL(path, 'http://example.test');
+    this.path = parsed.pathname;
+    this.searchValue = parsed.search;
+    this.hashValue = parsed.hash;
   }
 
   onPopstate(cb: () => void): () => void {
@@ -29,7 +46,7 @@ class RecordingUrl implements StationLinkUrl {
   }
 
   navigate(path: string): void {
-    this.path = path;
+    this.setAddress(path);
     for (const cb of [...this.popstates]) {
       cb();
     }
@@ -63,6 +80,11 @@ class DrivenEngine implements StationLinkEngine {
 
   currentStation(): Station | undefined {
     return this.current;
+  }
+
+  playlistTrackId(station: Station): number | undefined {
+    const index = Stations.stations.indexOf(station);
+    return index >= 0 ? index : undefined;
   }
 
   observeSelection(cb: () => void): () => void {
@@ -151,6 +173,23 @@ describe('Station link wiring', () => {
 
     expect(engine.selectedStation()).toBeUndefined();
     expect(url.pathname()).toBe('/');
+    expect(url.writes).toEqual(['/']);
+  });
+
+  it.each([
+    ['query parameter', `${stationLink(second)}?x=1`],
+    ['hash fragment', `${stationLink(second)}#x`],
+    ['root query', '/?x=1'],
+  ])('rejects a %s variant and canonicalizes to the root', (_label, path) => {
+    const engine = new DrivenEngine();
+    const url = new RecordingUrl(path);
+
+    wireStationLink(engine, url, Stations.stations);
+
+    expect(engine.selectedStation()).toBeUndefined();
+    expect(url.pathname()).toBe('/');
+    expect(url.search()).toBe('');
+    expect(url.hash()).toBe('');
     expect(url.writes).toEqual(['/']);
   });
 

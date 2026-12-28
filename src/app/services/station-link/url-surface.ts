@@ -5,6 +5,8 @@ import type { StationLinkUrl } from './station-link';
 export function browserUrlSurface(win: Window): StationLinkUrl {
   return {
     pathname: () => win.location.pathname,
+    search: () => win.location.search,
+    hash: () => win.location.hash,
     replace: (path) => {
       win.history.replaceState(null, '', path);
     },

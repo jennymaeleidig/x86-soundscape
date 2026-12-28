@@ -5,15 +5,19 @@ describe('the browser URL surface', () => {
     window.history.replaceState(null, '', '/');
   });
 
-  it('reads the pathname and replaces the address without growing history', () => {
+  it('reads the pathname, search and hash and replaces without growing history', () => {
     const url = browserUrlSurface(window);
-    window.history.replaceState(null, '', '/station/one');
+    window.history.replaceState(null, '', '/station/one?x=1#y');
     const length = window.history.length;
 
     expect(url.pathname()).toBe('/station/one');
+    expect(url.search()).toBe('?x=1');
+    expect(url.hash()).toBe('#y');
 
     url.replace('/station/two');
     expect(url.pathname()).toBe('/station/two');
+    expect(url.search()).toBe('');
+    expect(url.hash()).toBe('');
     expect(window.history.length).toBe(length);
   });
 

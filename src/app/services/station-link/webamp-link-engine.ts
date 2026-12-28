@@ -103,7 +103,7 @@ export function webampLinkEngine(
         clickedId != null && selectedTracks.includes(clickedId)
           ? clickedId
           : lastSelectedId(selectedTracks);
-    } else if (selectedTracks.length > 1 && prevSelected.length > 0) {
+    } else if (selectedTracks.length > 1) {
       // Shift-click leaves lastSelectedIndex on the anchor; the acted-on row
       // is the opposite endpoint of the selected range.
       const indices = selectedTracks
@@ -206,6 +206,12 @@ export function webampLinkEngine(
         return;
       }
       webamp.store.dispatch({ type: 'CLICKED_TRACK', index });
+    },
+
+    playlistTrackId(station: Station): number | undefined {
+      const state = webamp.store.getState();
+      const index = playlistIndexFor(state, station, byUrl);
+      return index >= 0 ? state.playlist.trackOrder[index] : undefined;
     },
 
     clearSelection(): void {

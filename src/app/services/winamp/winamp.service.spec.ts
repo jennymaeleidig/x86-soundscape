@@ -352,6 +352,16 @@ describe('WinampService transport commands', () => {
     expect(engine.currentUrl()).toBe(target.url);
   });
 
+  it('Play falls back to the first Station when selection is cleared after tuning', () => {
+    const last = Stations.stations[5];
+    engine.emitTrack(last.url);
+    engine.status = 'PAUSED';
+    engine.store.dispatch({ type: 'SELECT_ZERO' });
+    service.play();
+    expect(engine.calls).toEqual(['reopen', 'setCurrentTrack', 'play']);
+    expect(engine.currentUrl()).toBe(Stations.stations[0].url);
+  });
+
   it('a tune moves the playlist selection and the Station link to the tuned Station', () => {
     const target = Stations.stations[6];
     engine.emitTrack(target.url);
@@ -504,5 +514,27 @@ describe('opening a Station link in the real player', () => {
     );
     expect(state.display.playlistScrollPosition).toBeGreaterThan(0);
     expect(FakeMediaElement.requests).toEqual([]);
+  });
+
+  it('clears the selection and returns to the root when Escape is pressed', () => {
+    expect(window.location.pathname).toBe(`/station/${shared.slug}`);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+
+    expect(engine.store.getState().playlist.selectedTracks).toEqual([]);
+    expect(window.location.pathname).toBe('/');
+    expect(FakeMediaElement.requests).toEqual([]);
+  });
+
+  it('names the Shift-clicked row after a cleared selection, not the stale anchor', () => {
+    engine.store.dispatch({ type: 'CLICKED_TRACK', index: 2 });
+    engine.store.dispatch({ type: 'SELECT_ZERO' });
+    expect(window.location.pathname).toBe('/');
+
+    engine.store.dispatch({ type: 'SHIFT_CLICKED_TRACK', index: 0 });
+
+    expect(window.location.pathname).toBe(
+      `/station/${Stations.stations[0].slug}`,
+    );
   });
 });

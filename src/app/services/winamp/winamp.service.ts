@@ -166,8 +166,9 @@ export class WinampService implements OnDestroy {
     // same decision.
     const status = this.webamp.getPlayerMediaStatus();
     const selected = this.stationLinks.selectedStation();
-    if (selected && this.currentStation() !== selected) {
-      this.tuneStation(selected);
+    const target = selected ?? Stations.stations[0];
+    if (this.stationLinks.currentStation() !== target) {
+      this.tuneStation(target);
       return;
     }
     if (status === 'PLAYING') {
@@ -203,29 +204,13 @@ export class WinampService implements OnDestroy {
   /** Tunes a playlist Station and plays it without resetting the playlist. */
   private tuneStation(station: Station) {
     this.webamp.reopen();
-    const track = this.webamp
-      .getPlaylistTracks()
-      .find((candidate) => candidate.url === station.url);
-    if (track) {
+    const trackId = this.stationLinks.playlistTrackId(station);
+    if (trackId != null) {
       // Webamp forwards this argument to its track action, which expects the
       // playlist track id even though the public name says index.
-      this.webamp.setCurrentTrack(track.id);
+      this.webamp.setCurrentTrack(trackId);
     }
     this.webamp.play();
-  }
-
-  /** The Station the engine's current track names, if it is a Station. */
-  private currentStation(): Station | undefined {
-    const state = this.webamp.store.getState();
-    const trackId = state.playlist.currentTrack;
-    if (trackId == null) {
-      return undefined;
-    }
-    const url = state.tracks[String(trackId)]?.url;
-    if (url == null) {
-      return undefined;
-    }
-    return Stations.stations.find((station) => station.url === url);
   }
 
   ngOnDestroy() {

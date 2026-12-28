@@ -6,6 +6,7 @@ export interface StationLinkEngine {
   selectStation(station: Station): void;
   clearSelection(): void;
   currentStation(): Station | undefined;
+  playlistTrackId(station: Station): number | undefined;
   observeSelection(cb: () => void): () => void;
   observeCurrentTrack(cb: () => void): () => void;
   open(): void;
@@ -15,6 +16,8 @@ export interface StationLinkEngine {
 /** The browser address surface, narrow enough to drive from a spec. */
 export interface StationLinkUrl {
   pathname(): string;
+  search(): string;
+  hash(): string;
   replace(path: string): void;
   onPopstate(cb: () => void): () => void;
 }
@@ -27,9 +30,11 @@ function stationPath(station: Station): string {
 
 function resolveStation(
   pathname: string,
+  search: string,
+  hash: string,
   stations: readonly Station[],
 ): Station | undefined {
-  if (!pathname.startsWith(STATION_PREFIX)) {
+  if (search !== '' || hash !== '' || !pathname.startsWith(STATION_PREFIX)) {
     return undefined;
   }
   const slug = pathname.slice(STATION_PREFIX.length);
@@ -49,8 +54,28 @@ export function wireStationLink(
 ): { unsubscribe(): void } {
   let applyingFromUrl = false;
 
+  const isBareRoot = (): boolean =>
+    url.pathname() === '/' && url.search() === '' && url.hash() === '';
+
+  const canonicalizeOffLink = (): void => {
+    if (!isBareRoot()) {
+      url.replace('/');
+    }
+    applyingFromUrl = true;
+    try {
+      engine.clearSelection();
+    } finally {
+      applyingFromUrl = false;
+    }
+  };
+
   const applyUrl = (): void => {
-    const station = resolveStation(url.pathname(), stations);
+    const station = resolveStation(
+      url.pathname(),
+      url.search(),
+      url.hash(),
+      stations,
+    );
     if (station) {
       applyingFromUrl = true;
       try {
@@ -62,15 +87,7 @@ export function wireStationLink(
       engine.reveal(station);
       return;
     }
-    if (url.pathname() !== '/') {
-      url.replace('/');
-    }
-    applyingFromUrl = true;
-    try {
-      engine.clearSelection();
-    } finally {
-      applyingFromUrl = false;
-    }
+    canonicalizeOffLink();
   };
 
   const unsubSelection = engine.observeSelection(() => {
@@ -79,7 +96,7 @@ export function wireStationLink(
     }
     const station = engine.selectedStation();
     const path = station ? stationPath(station) : '/';
-    if (url.pathname() !== path) {
+    if (url.pathname() !== path || url.search() !== '' || url.hash() !== '') {
       url.replace(path);
     }
   });
