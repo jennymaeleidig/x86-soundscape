@@ -31,6 +31,11 @@ Window, Pop-up, radio and Webamp controls (`playRadio(slug?)`, `tuneStation(slug
 `play`, `pause`, `stop`, `next`, `prev`, `reopenWinamp` and
 `setWinampLayout`). Mutations issued before the app is ready are queued and run in
 order; failures surface through `x86:error` events.
+Layout presets (`default`, `split`, `compact`) can be applied with
+`window.x86.applyPreset(name)` or on load with `?preset=`. A Station can be selected with
+`/station/<slug>` or `?station=<slug>` (a valid path slug wins), and `?autoplay=1` tunes
+the resolved Station after the preset is applied. Query parameters are preserved across
+Station selection changes.
 
 ### Browser autoplay limitation
 

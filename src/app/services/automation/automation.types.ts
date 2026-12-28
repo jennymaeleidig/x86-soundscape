@@ -73,6 +73,7 @@ export interface X86AutomationApi {
   prev(): void;
   reopenWinamp(): void;
   setWinampLayout(layout: WinampLayout): void;
+  applyPreset(name: string): void;
   getState(): AutomationState;
 }
 
