@@ -1,5 +1,6 @@
 import { Component, ChangeDetectionStrategy } from '@angular/core';
 import { DesktopComponent } from './components/desktop/desktop.component';
+import { AutomationService } from './services/automation/automation.service';
 
 @Component({
   selector: 'app-root',
@@ -11,4 +12,9 @@ import { DesktopComponent } from './components/desktop/desktop.component';
 })
 export class AppComponent {
   title = 'homepage';
+  readonly automation: AutomationService;
+
+  constructor(automation: AutomationService) {
+    this.automation = automation;
+  }
 }

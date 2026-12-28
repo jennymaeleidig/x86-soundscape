@@ -1,4 +1,4 @@
-import { Injectable, inputBinding, outputBinding } from '@angular/core';
+import { Injectable, inputBinding, outputBinding, signal } from '@angular/core';
 import { PopUpComponent } from '../../components/pop-up/pop-up.component';
 import { MountService, type MountHandle } from '../mount/mount';
 import { FeatureId } from '../feature/feature';
@@ -16,6 +16,10 @@ import { POP_UP_VIEWS } from './pop-up.shapes';
 })
 export class PopUpService {
   private handle: MountHandle | undefined;
+  private readonly active = signal<FeatureId | null>(null);
+
+  /** The Feature whose Pop-up is open, or null — for automation snapshots. */
+  readonly activeId = this.active.asReadonly();
 
   constructor(private readonly mount: MountService) {}
 
@@ -37,6 +41,7 @@ export class PopUpService {
       inputBinding('content', () => view.content),
       outputBinding('onClose', () => this.close()),
     ]);
+    this.active.set(id);
   }
 
   /**
@@ -45,6 +50,7 @@ export class PopUpService {
    * not open is nothing.
    */
   close() {
+    this.active.set(null);
     if (!this.handle) return;
 
     const handle = this.handle;

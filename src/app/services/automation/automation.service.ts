@@ -1,0 +1,353 @@
+import {
+  ApplicationRef,
+  Injectable,
+  OnDestroy,
+  afterNextRender,
+} from '@angular/core';
+import { CHANNELS } from '../archive/channels';
+import { FeatureRegistry } from '../feature/feature-registry';
+import { FeatureId, type Feature } from '../feature/feature';
+import { PopUpService } from '../pop-up/pop-up.service';
+import { POP_UP_VIEWS } from '../pop-up/pop-up.shapes';
+import { WindowService } from '../window/window.service';
+import type {
+  AutomationState,
+  WinampWindowId,
+  WinampWindowsState,
+  X86AutomationApi,
+} from './automation.types';
+import type { WindowBounds, WindowSnapshot } from '../window/window.bounds';
+
+const DEFAULT_VOLUME = 0.5;
+const DEFAULT_SURF_INTERVAL = 5;
+const DEFAULT_WEATHER_APP = 'ws4kp';
+const DEFAULT_WEATHER_LOCATION = 'Richmond, VA, USA';
+const WINAMP_WINDOW_IDS: readonly WinampWindowId[] = [
+  'main',
+  'playlist',
+  'equalizer',
+  'milkdrop',
+];
+const BOUNDS_KEYS = ['x', 'y', 'w', 'h'] as const;
+
+interface QueuedMutation {
+  action: string;
+  run: () => void;
+}
+
+interface ActionEntry {
+  read: boolean;
+  invoke: (args: unknown[]) => unknown;
+}
+
+function defaultWinampWindows(): WinampWindowsState {
+  return Object.fromEntries(
+    WINAMP_WINDOW_IDS.map((id) => [
+      id,
+      {
+        open: false,
+        position: { x: 0, y: 0 },
+        size: [0, 0],
+        shade: false,
+      },
+    ]),
+  ) as WinampWindowsState;
+}
+
+function featureName(id: FeatureId): string {
+  return FeatureId[id].toLowerCase();
+}
+
+function validateBounds(value: unknown, action: string): WindowBounds {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error(
+      `${action}: bounds must be an object with finite x, y, w, h`,
+    );
+  }
+  const record = value as Record<string, unknown>;
+  const bounds: WindowBounds = {};
+  for (const key of BOUNDS_KEYS) {
+    const field = record[key];
+    if (field === undefined) continue;
+    if (typeof field !== 'number' || !Number.isFinite(field)) {
+      throw new Error(`${action}: bounds.${key} must be a finite number`);
+    }
+    bounds[key] = field;
+  }
+  return bounds;
+}
+
+@Injectable({ providedIn: 'root' })
+export class AutomationService implements OnDestroy {
+  private ready = false;
+  private destroyed = false;
+  private readonly queue: QueuedMutation[] = [];
+  private readonly actions = new Map<string, ActionEntry>();
+  private readonly api: X86AutomationApi;
+
+  private readonly onCommand = (event: Event): void => {
+    let action = '';
+    try {
+      const detail = (event as CustomEvent<unknown>).detail;
+      if (
+        typeof detail !== 'object' ||
+        detail === null ||
+        Array.isArray(detail)
+      ) {
+        throw new Error(
+          'x86:command detail must be an object with action and args',
+        );
+      }
+      const record = detail as Record<string, unknown>;
+      const rawAction = record['action'];
+      action = typeof rawAction === 'string' ? rawAction : String(rawAction);
+      if (typeof rawAction !== 'string') {
+        throw new Error('x86:command action must be a string');
+      }
+      if (!Array.isArray(record['args'])) {
+        throw new Error('x86:command args must be an array');
+      }
+      const args = record['args'] as unknown[];
+      const entry = this.actions.get(action);
+      if (!entry) {
+        this.reportError(
+          action,
+          new Error(`Unknown automation action "${action}"`),
+        );
+        return;
+      }
+      try {
+        entry.invoke(args);
+      } catch (error) {
+        this.reportError(action, error);
+      }
+    } catch (error) {
+      this.reportError(action, error);
+    }
+  };
+
+  constructor(
+    private readonly appRef: ApplicationRef,
+    private readonly windows: WindowService,
+    private readonly popUps: PopUpService,
+    private readonly features: FeatureRegistry,
+  ) {
+    this.api = {
+      open: (id, bounds) => this.open(id, bounds),
+      close: (id) => this.close(id),
+      raise: (id) => this.raise(id),
+      setBounds: (id, bounds) => this.setBounds(id, bounds),
+      listWindows: () => this.listWindows(),
+      openPopUp: (id) => this.openPopUp(id),
+      closePopUp: () => this.closePopUp(),
+      getState: () => this.getState(),
+    };
+
+    this.registerCommand('open', (args) =>
+      this.open(args[0] as string, args[1] as WindowBounds | undefined),
+    );
+    this.registerCommand('close', (args) => this.close(args[0] as string));
+    this.registerCommand('raise', (args) => this.raise(args[0] as string));
+    this.registerCommand('setBounds', (args) =>
+      this.setBounds(args[0] as string, args[1] as WindowBounds),
+    );
+    this.registerRead('listWindows', () => this.listWindows());
+    this.registerCommand('openPopUp', (args) =>
+      this.openPopUp(args[0] as string),
+    );
+    this.registerCommand('closePopUp', () => this.closePopUp());
+    this.registerRead('getState', () => this.getState());
+
+    window.x86 = this.api;
+    window.addEventListener('x86:command', this.onCommand);
+    afterNextRender(() => {
+      // afterNextRender runs inside ApplicationRef's tick; defer one microtask
+      // so the initial change-detection pass it triggers is not recursive.
+      void Promise.resolve().then(() => this.initialise());
+    });
+  }
+
+  open(id: string, bounds?: WindowBounds): void {
+    this.mutate('open', () => {
+      const feature = this.windowFeature(id, 'open');
+      const options = {
+        id: feature.id,
+        title: feature.title,
+        window: feature.window!,
+      };
+      const validated =
+        bounds === undefined ? undefined : validateBounds(bounds, 'open');
+      this.windows.open(options, validated);
+    });
+  }
+
+  close(id: string): void {
+    this.mutate('close', () => {
+      const feature = this.windowFeature(id, 'close');
+      this.windows.close(feature.id);
+    });
+  }
+
+  raise(id: string): void {
+    this.mutate('raise', () => {
+      const feature = this.windowFeature(id, 'raise');
+      this.windows.raise(feature.id);
+    });
+  }
+
+  setBounds(id: string, bounds: WindowBounds): void {
+    this.mutate('setBounds', () => {
+      const feature = this.windowFeature(id, 'setBounds');
+      const validated = validateBounds(bounds, 'setBounds');
+      this.windows.setBounds(feature.id, validated);
+    });
+  }
+
+  listWindows(): WindowSnapshot[] {
+    return this.ready ? this.windows.listWindows() : [];
+  }
+
+  openPopUp(id: string): void {
+    this.mutate('openPopUp', () => {
+      const feature = this.findFeature(id, 'openPopUp');
+      if (!POP_UP_VIEWS[feature.id]) {
+        throw new Error(
+          `Feature "${featureName(feature.id)}" has no Pop-up view`,
+        );
+      }
+      this.popUps.open(feature.id);
+    });
+  }
+
+  closePopUp(): void {
+    this.mutate('closePopUp', () => {
+      this.popUps.close();
+    });
+  }
+
+  getState(): AutomationState {
+    return {
+      ready: this.ready,
+      windows: this.listWindows(),
+      popUp: this.ready ? this.activePopUpId() : null,
+      radio: {
+        playbackState: 'none',
+        currentStation: null,
+        selectedStation: null,
+      },
+      winampWindows: defaultWinampWindows(),
+      ambience: {
+        sound: null,
+        volume: DEFAULT_VOLUME,
+        muted: false,
+        playing: false,
+      },
+      surfer: {
+        channel: {
+          name: CHANNELS[0].name,
+          collections: [...CHANNELS[0].collections],
+        },
+        autoSurf: false,
+        intervalMinutes: DEFAULT_SURF_INTERVAL,
+        videoUrl: null,
+      },
+      weather: {
+        app: DEFAULT_WEATHER_APP,
+        location: DEFAULT_WEATHER_LOCATION,
+      },
+    };
+  }
+
+  ngOnDestroy(): void {
+    this.destroyed = true;
+    this.queue.length = 0;
+    window.removeEventListener('x86:command', this.onCommand);
+    if (window.x86 === this.api) {
+      Reflect.deleteProperty(window, 'x86');
+    }
+  }
+
+  /** JEN-12 inserts the URL preset/autoplay bootstrap here. */
+  protected applyUrlBootstrap(): void {
+    // No URL bootstrap yet; JEN-12 adds ?preset and ?autoplay before the queue flush.
+  }
+
+  private registerCommand(
+    action: string,
+    invoke: (args: unknown[]) => unknown,
+  ): void {
+    this.actions.set(action, { read: false, invoke });
+  }
+
+  private registerRead(
+    action: string,
+    invoke: (args: unknown[]) => unknown,
+  ): void {
+    this.actions.set(action, { read: true, invoke });
+  }
+
+  private initialise(): void {
+    if (this.destroyed || this.ready) return;
+    this.applyUrlBootstrap();
+    this.flushQueue();
+    this.appRef.tick();
+    this.ready = true;
+    window.dispatchEvent(new CustomEvent('x86:ready'));
+  }
+
+  private mutate(action: string, run: () => void): void {
+    if (!this.ready) {
+      this.queue.push({ action, run });
+      return;
+    }
+    run();
+    this.appRef.tick();
+  }
+
+  private flushQueue(): void {
+    for (const item of this.queue.splice(0)) {
+      try {
+        item.run();
+      } catch (error) {
+        this.reportError(item.action, error);
+      }
+      this.appRef.tick();
+    }
+  }
+
+  private reportError(action: string, error: unknown): void {
+    const message = error instanceof Error ? error.message : String(error);
+    // pi-lens-ignore: no-console-except-error — automation failures must be logged and reported via x86:error.
+    console.error(`x86 automation: ${action} failed: ${message}`);
+    window.dispatchEvent(
+      new CustomEvent('x86:error', { detail: { action, message } }),
+    );
+  }
+
+  private activePopUpId(): string | null {
+    const id = this.popUps.activeId();
+    return id === null ? null : featureName(id);
+  }
+
+  private findFeature(id: unknown, action: string): Feature {
+    if (typeof id !== 'string') {
+      throw new Error(`${action}: Feature id must be a string`);
+    }
+    const name = id.toLowerCase();
+    const feature = this.features.features.find(
+      (candidate) => featureName(candidate.id) === name,
+    );
+    if (!feature) {
+      throw new Error(`Unknown Feature "${id}"`);
+    }
+    return feature;
+  }
+
+  private windowFeature(id: unknown, action: string): Feature {
+    const feature = this.findFeature(id, action);
+    if (!feature.window) {
+      throw new Error(`Feature "${featureName(feature.id)}" has no Window`);
+    }
+    return feature;
+  }
+}
