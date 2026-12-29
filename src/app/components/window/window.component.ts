@@ -21,8 +21,9 @@ import {
 /**
  * One chrome in front of a given title, shape and content. It injects nothing
  * and knows nothing about Features: everything it needs arrives as an input,
- * and its whole conversation with its host is `isActive`, `onActivate`,
- * `onClose`, the bounds it renders, and the geometry it reports back.
+ * and its whole conversation with its host is `isActive`, `visible`,
+ * `onActivate`, `onClose`, the bounds it renders, and the geometry it reports
+ * back.
  */
 @Component({
   selector: 'app-window',

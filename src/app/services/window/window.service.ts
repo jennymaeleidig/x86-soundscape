@@ -34,8 +34,8 @@ const MEASUREMENT_ROUNDING_TOLERANCE = 1;
 /**
  * The Window host. It owns the cascade index, the at-most-one-Window-per-Feature
  * rule and the Active Window, and nothing else: membership of one ordered
- * collection *is* the open set, and the last entry *is* the Active Window, so
- * neither fact can drift from the other.
+ * collection *is* the open set, and the last visible entry *is* the Active
+ * Window, so neither fact can drift from the other.
  *
  * It is also the source of truth for each open Window's geometry: explicit
  * programmatic overrides (seeded by open and written by setBounds and manual
@@ -47,8 +47,9 @@ export class WindowService {
   private readonly openWindows = signal<readonly OpenWindow[]>([]);
 
   /**
-   * The Active Window, or null when none is open: the last entry in the open
-   * set, derived from the same signal the collection is published through.
+   * The Active Window, or null when no visible Window is open: the last visible
+   * entry in the open set, derived from the same signal the collection is
+   * published through.
    */
   readonly activeWindow = computed<WindowSnapshot | null>(
     () => this.state().find((window) => window.active) ?? null,
@@ -162,7 +163,7 @@ export class WindowService {
 
   /**
    * Reports every open Window in open-set order with its lowercase external id,
-   * active flag, and resolved desktop-relative bounds.
+   * active flag, visibility, and resolved desktop-relative bounds.
    */
   listWindows(): WindowSnapshot[] {
     return this.state().map((window) => ({
