@@ -137,6 +137,7 @@ class FakeEngine {
       position?: number;
       positions?: Record<string, { x: number; y: number }>;
       absolute?: boolean;
+      windowId?: string;
     }) => this.dispatch(action),
   };
   private dispatch(action: {
@@ -145,6 +146,7 @@ class FakeEngine {
     position?: number;
     positions?: Record<string, { x: number; y: number }>;
     absolute?: boolean;
+    windowId?: string;
   }): void {
     this.actions.push({ ...action });
     const playlist = this.state.playlist;
@@ -165,8 +167,16 @@ class FakeEngine {
         this.state.display.playlistScrollPosition = action.position ?? 0;
         break;
       case 'TOGGLE_WINDOW': {
-        const playlistWindow = this.state.windows.genWindows['playlist'];
-        playlistWindow.open = !playlistWindow.open;
+        const windowId = action.windowId ?? 'playlist';
+        const target = this.state.windows.genWindows[windowId];
+        if (target) target.open = !target.open;
+        break;
+      }
+      case 'CLOSE_WINDOW': {
+        const target = action.windowId
+          ? this.state.windows.genWindows[action.windowId]
+          : undefined;
+        if (target) target.open = false;
         break;
       }
       case 'UPDATE_WINDOW_POSITIONS': {
@@ -930,6 +940,39 @@ describe('WinampService window layout', () => {
     containers.push(zeroSized);
     service.renderWinamp(zeroSized);
     expect(() => service.setWinampLayout('center')).toThrow(/Winamp mount/);
+    expect(engine.actions).toEqual([]);
+  });
+
+  it('opens and closes individual Webamp windows idempotently and reflects them in getState', () => {
+    setWindow('equalizer', { open: false });
+
+    service.openWinampWindow('equalizer');
+    expect(engine.actions).toEqual([
+      { type: 'TOGGLE_WINDOW', windowId: 'equalizer' },
+    ]);
+    expect(service.getState().winampWindows.equalizer.open).toBe(true);
+
+    service.openWinampWindow('equalizer');
+    expect(engine.actions).toHaveLength(1);
+
+    service.closeWinampWindow('equalizer');
+    expect(engine.actions[1]).toEqual({
+      type: 'CLOSE_WINDOW',
+      windowId: 'equalizer',
+    });
+    expect(service.getState().winampWindows.equalizer.open).toBe(false);
+
+    service.closeWinampWindow('equalizer');
+    expect(engine.actions).toHaveLength(2);
+  });
+
+  it('rejects unknown Webamp window ids for open and close descriptively', () => {
+    expect(() => service.openWinampWindow('bogus' as never)).toThrow(
+      /Unknown Webamp window id "bogus"/,
+    );
+    expect(() => service.closeWinampWindow('bogus' as never)).toThrow(
+      /Unknown Webamp window id "bogus"/,
+    );
     expect(engine.actions).toEqual([]);
   });
 });

@@ -28,9 +28,11 @@ Publishes to GitHub Pages at https://x86-soundscape.jenny-page.online/ (custom d
 
 `window.x86` exposes a synchronous automation surface for the desktop, including flat
 Window, Pop-up, radio and Webamp controls (`playRadio(slug?)`, `tuneStation(slug)`,
-`play`, `pause`, `stop`, `next`, `prev`, `reopenWinamp` and
-`setWinampLayout`). Mutations issued before the app is ready are queued and run in
-order; failures surface through `x86:error` events.
+`play`, `pause`, `stop`, `next`, `prev`, `reopenWinamp`, `openWinampWindow`,
+`closeWinampWindow` and `setWinampLayout`). The individual Webamp windows (`main`,
+`playlist`, `equalizer`, `milkdrop`) can be opened or closed by id, and their
+state is reported in `getState().winampWindows`. Mutations issued before the app is
+ready are queued and run in order; failures surface through `x86:error` events.
 Layout presets (`default`, `split`, `compact`) can be applied with
 `window.x86.applyPreset(name)` or on load with `?preset=`. A Station can be selected with
 `/station/<slug>` or `?station=<slug>` (a valid path slug wins), and `?autoplay=1` tunes

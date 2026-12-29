@@ -104,6 +104,8 @@ function weatherMock(): WeatherMock {
 function winampMock() {
   return {
     reopenWinamp: vi.fn(),
+    openWinampWindow: vi.fn(),
+    closeWinampWindow: vi.fn(),
     playRadio: vi.fn(),
     tuneStation: vi.fn(),
     play: vi.fn(),
@@ -121,18 +123,20 @@ function winampMock() {
   };
 }
 
-const desktopRect = (width = 1000, height = 500) => () =>
-  ({
-    left: 0,
-    top: 0,
-    width,
-    height,
-    right: width,
-    bottom: height,
-    x: 0,
-    y: 0,
-    toJSON: () => ({}),
-  }) as DOMRect;
+const desktopRect =
+  (width = 1000, height = 500) =>
+  () =>
+    ({
+      left: 0,
+      top: 0,
+      width,
+      height,
+      right: width,
+      bottom: height,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    }) as DOMRect;
 
 interface AutomationFixtureOptions {
   desktopRect?: () => DOMRect;
@@ -626,6 +630,8 @@ describe('AutomationService radio and Webamp commands', () => {
     window.x86.next();
     window.x86.prev();
     window.x86.reopenWinamp();
+    window.x86.openWinampWindow('equalizer');
+    window.x86.closeWinampWindow('milkdrop');
     window.x86.setWinampLayout('center');
     window.x86.setWinampLayout({ main: { x: 5, y: 6 } });
 
@@ -638,6 +644,8 @@ describe('AutomationService radio and Webamp commands', () => {
     expect(winamp.next).toHaveBeenCalledOnce();
     expect(winamp.prev).toHaveBeenCalledOnce();
     expect(winamp.reopenWinamp).toHaveBeenCalledOnce();
+    expect(winamp.openWinampWindow).toHaveBeenCalledWith('equalizer');
+    expect(winamp.closeWinampWindow).toHaveBeenCalledWith('milkdrop');
     expect(winamp.setWinampLayout).toHaveBeenNthCalledWith(1, 'center');
     expect(winamp.setWinampLayout).toHaveBeenNthCalledWith(2, {
       main: { x: 5, y: 6 },
@@ -656,9 +664,11 @@ describe('AutomationService radio and Webamp commands', () => {
     window.x86.next();
     window.x86.prev();
     window.x86.reopenWinamp();
+    window.x86.openWinampWindow('equalizer');
+    window.x86.closeWinampWindow('playlist');
     window.x86.setWinampLayout('top-left');
 
-    expect(tick).toHaveBeenCalledTimes(9);
+    expect(tick).toHaveBeenCalledTimes(11);
   });
 
   it('mirrors flat x86:command action names for radio and layout', async () => {
@@ -673,6 +683,8 @@ describe('AutomationService radio and Webamp commands', () => {
     command('next');
     command('prev');
     command('reopenWinamp');
+    command('openWinampWindow', ['equalizer']);
+    command('closeWinampWindow', ['playlist']);
     command('setWinampLayout', ['center']);
     command('setWinampLayout', [{ main: { x: 7, y: 8 } }]);
 
@@ -685,6 +697,8 @@ describe('AutomationService radio and Webamp commands', () => {
     expect(winamp.next).toHaveBeenCalledOnce();
     expect(winamp.prev).toHaveBeenCalledOnce();
     expect(winamp.reopenWinamp).toHaveBeenCalledOnce();
+    expect(winamp.openWinampWindow).toHaveBeenCalledWith('equalizer');
+    expect(winamp.closeWinampWindow).toHaveBeenCalledWith('playlist');
     expect(winamp.setWinampLayout).toHaveBeenNthCalledWith(1, 'center');
     expect(winamp.setWinampLayout).toHaveBeenNthCalledWith(2, {
       main: { x: 7, y: 8 },
@@ -695,18 +709,21 @@ describe('AutomationService radio and Webamp commands', () => {
     const order: string[] = [];
     winamp.tuneStation.mockImplementation(() => order.push('tune'));
     winamp.setWinampLayout.mockImplementation(() => order.push('layout'));
+    winamp.closeWinampWindow.mockImplementation(() => order.push('close'));
 
     window.x86.tuneStation('locafm-ambient');
+    window.x86.closeWinampWindow('equalizer');
     window.x86.setWinampLayout('top-left');
     window.x86.open('about');
 
     expect(winamp.tuneStation).not.toHaveBeenCalled();
+    expect(winamp.closeWinampWindow).not.toHaveBeenCalled();
     expect(winamp.setWinampLayout).not.toHaveBeenCalled();
     expect(window.x86.getState().ready).toBe(false);
 
     await becomeReady();
 
-    expect(order).toEqual(['tune', 'layout']);
+    expect(order).toEqual(['tune', 'close', 'layout']);
     expect(window.x86.listWindows().map((w) => w.id)).toEqual(['about']);
   });
 
@@ -764,6 +781,35 @@ describe('AutomationService radio and Webamp commands', () => {
       {
         action: 'setWinampLayout',
         message: 'Winamp mount is missing or not rendered',
+      },
+    ]);
+  });
+
+  it('validates Winamp window ids for open and close through direct calls and x86:command', async () => {
+    const errors: { action: string; message: string }[] = [];
+    window.addEventListener('x86:error', (event) => {
+      errors.push((event as CustomEvent).detail);
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await becomeReady();
+
+    expect(() => window.x86.openWinampWindow('bogus' as never)).toThrow(
+      /Unknown Webamp window id "bogus"/,
+    );
+    expect(() => window.x86.closeWinampWindow('bogus' as never)).toThrow(
+      /Unknown Webamp window id "bogus"/,
+    );
+    expect(() => command('openWinampWindow', ['bogus'])).not.toThrow();
+    expect(() => command('closeWinampWindow', ['bogus'])).not.toThrow();
+
+    expect(errors).toEqual([
+      {
+        action: 'openWinampWindow',
+        message: 'Unknown Webamp window id "bogus"',
+      },
+      {
+        action: 'closeWinampWindow',
+        message: 'Unknown Webamp window id "bogus"',
       },
     ]);
   });
@@ -842,8 +888,6 @@ describe('AutomationService Ambience, Surfer, and Weather commands', () => {
     setActiveApp: Mock;
     updateLocation: Mock;
   };
-
-
 
   const ambienceState = {
     sound: { path: 'a.mp3', name: 'A', creator: 'C' },
@@ -1105,7 +1149,10 @@ describe('AutomationService Surfer integration without a Window', () => {
     desktop = setupAutomationFixture({
       surfer: null,
       provideStationLink: false,
-      providers: () => [provideHttpClient(withXhr()), provideHttpClientTesting()],
+      providers: () => [
+        provideHttpClient(withXhr()),
+        provideHttpClientTesting(),
+      ],
     }).desktop;
   });
 

@@ -96,6 +96,8 @@ export interface X86AutomationApi {
   next(): void;
   prev(): void;
   reopenWinamp(): void;
+  openWinampWindow(id: WinampWindowId): void;
+  closeWinampWindow(id: WinampWindowId): void;
   setWinampLayout(layout: WinampLayout): void;
   ambience: AmbienceAutomationApi;
   surfer: SurferAutomationApi;

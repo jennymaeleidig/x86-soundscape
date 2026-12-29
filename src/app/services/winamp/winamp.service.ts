@@ -21,6 +21,7 @@ import {
   defaultWinampWindows,
   validateWinampLayout,
   validateWinampPositionMap,
+  validateWinampWindowId,
 } from './layout';
 import type {
   WinampLayout,
@@ -278,6 +279,20 @@ export class WinampService implements OnDestroy {
       selectedStation: plainStation(this.stationLinks.selectedStation()),
       winampWindows: this.winampWindows(),
     };
+  }
+
+  /** Opens one Webamp window; already open is a no-op. */
+  openWinampWindow(id: WinampWindowId): void {
+    const windowId = validateWinampWindowId(id);
+    if (this.storeWindows()[windowId]?.open) return;
+    this.webamp.store.dispatch({ type: 'TOGGLE_WINDOW', windowId });
+  }
+
+  /** Closes one Webamp window; already closed is a no-op. */
+  closeWinampWindow(id: WinampWindowId): void {
+    const windowId = validateWinampWindowId(id);
+    if (!this.storeWindows()[windowId]?.open) return;
+    this.webamp.store.dispatch({ type: 'CLOSE_WINDOW', windowId });
   }
 
   /**

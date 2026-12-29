@@ -17,7 +17,9 @@ import { DesktopBounds } from '../window/desktop-bounds';
 import { WinampService } from '../winamp/winamp.service';
 import {
   validateWinampLayout,
+  validateWinampWindowId,
   type WinampLayout,
+  type WinampWindowId,
 } from '../winamp/layout';
 import type {
   AutomationState,
@@ -254,6 +256,20 @@ export class AutomationService implements OnDestroy {
       reopenWinamp: this.mutatingAction('reopenWinamp', noArgs, () => {
         this.winamp.reopenWinamp();
       }),
+      openWinampWindow: this.mutatingAction(
+        'openWinampWindow',
+        (args): [id: WinampWindowId] => [validateWinampWindowId(args[0])],
+        (id) => {
+          this.winamp.openWinampWindow(id);
+        },
+      ),
+      closeWinampWindow: this.mutatingAction(
+        'closeWinampWindow',
+        (args): [id: WinampWindowId] => [validateWinampWindowId(args[0])],
+        (id) => {
+          this.winamp.closeWinampWindow(id);
+        },
+      ),
       setWinampLayout: this.mutatingAction(
         'setWinampLayout',
         (args): [layout: WinampLayout] => [validateWinampLayout(args[0])],

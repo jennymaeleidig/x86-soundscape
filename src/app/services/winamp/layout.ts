@@ -49,6 +49,15 @@ export function isWinampWindowId(value: string): value is WinampWindowId {
   return (WINAMP_WINDOW_IDS as readonly string[]).includes(value);
 }
 
+/** Validates an untrusted Webamp window id with a descriptive error. */
+export function validateWinampWindowId(value: unknown): WinampWindowId {
+  if (typeof value !== 'string' || !isWinampWindowId(value)) {
+    const label = typeof value === 'string' ? `"${value}"` : String(value);
+    throw new Error(`Unknown Webamp window id ${label}`);
+  }
+  return value;
+}
+
 function isValidPoint(value: unknown): value is WinampPoint {
   if (!isRecord(value)) return false;
   const x = value['x'];
@@ -70,13 +79,11 @@ export function validateWinampPositionMap(value: unknown): WinampPositionMap {
   }
   const positions: WinampPositionMap = {};
   for (const [id, raw] of Object.entries(value)) {
-    if (!isWinampWindowId(id)) {
-      throw new Error(`Unknown Webamp window id "${id}"`);
-    }
+    const windowId = validateWinampWindowId(id);
     if (!isValidPoint(raw)) {
       throw new Error(`Winamp window "${id}" must have finite x and y`);
     }
-    positions[id] = { x: raw.x, y: raw.y };
+    positions[windowId] = { x: raw.x, y: raw.y };
   }
   return positions;
 }
