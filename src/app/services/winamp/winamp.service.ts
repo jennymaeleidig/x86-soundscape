@@ -283,16 +283,24 @@ export class WinampService implements OnDestroy {
 
   /** Opens one Webamp window; already open is a no-op. */
   openWinampWindow(id: WinampWindowId): void {
-    const windowId = validateWinampWindowId(id);
-    if (this.storeWindows()[windowId]?.open) return;
-    this.webamp.store.dispatch({ type: 'TOGGLE_WINDOW', windowId });
+    this.setWinampWindowOpen(id, true);
   }
 
   /** Closes one Webamp window; already closed is a no-op. */
   closeWinampWindow(id: WinampWindowId): void {
+    this.setWinampWindowOpen(id, false);
+  }
+
+  private setWinampWindowOpen(id: WinampWindowId, open: boolean): void {
     const windowId = validateWinampWindowId(id);
-    if (!this.storeWindows()[windowId]?.open) return;
-    this.webamp.store.dispatch({ type: 'CLOSE_WINDOW', windowId });
+    if (open && windowId === 'main' && this.storeClosed()) {
+      this.webamp.reopen();
+    }
+    if (this.storeWindows()[windowId]?.open === open) return;
+    this.webamp.store.dispatch({
+      type: open ? 'TOGGLE_WINDOW' : 'CLOSE_WINDOW',
+      windowId,
+    });
   }
 
   /**
@@ -337,6 +345,11 @@ export class WinampService implements OnDestroy {
   /** Whether the engine is in double-size mode. */
   private storeDoubled(): boolean {
     return this.webamp.store.getState().display.doubled;
+  }
+
+  /** Whether the whole player is closed. */
+  private storeClosed(): boolean {
+    return this.webamp.store.getState().display.closed;
   }
 
   private winampWindows(): WinampWindowsState {

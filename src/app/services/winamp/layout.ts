@@ -49,11 +49,14 @@ export function isWinampWindowId(value: string): value is WinampWindowId {
   return (WINAMP_WINDOW_IDS as readonly string[]).includes(value);
 }
 
+function describeValue(value: unknown): string {
+  return typeof value === 'string' ? `"${value}"` : String(value);
+}
+
 /** Validates an untrusted Webamp window id with a descriptive error. */
 export function validateWinampWindowId(value: unknown): WinampWindowId {
   if (typeof value !== 'string' || !isWinampWindowId(value)) {
-    const label = typeof value === 'string' ? `"${value}"` : String(value);
-    throw new Error(`Unknown Webamp window id ${label}`);
+    throw new Error(`Unknown Webamp window id ${describeValue(value)}`);
   }
   return value;
 }
@@ -96,6 +99,5 @@ export function validateWinampLayout(value: unknown): WinampLayout {
   if (isRecord(value)) {
     return validateWinampPositionMap(value);
   }
-  const label = typeof value === 'string' ? `"${value}"` : String(value);
-  throw new Error(`Unknown Winamp layout ${label}`);
+  throw new Error(`Unknown Winamp layout ${describeValue(value)}`);
 }

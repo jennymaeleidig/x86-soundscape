@@ -975,4 +975,15 @@ describe('WinampService window layout', () => {
     );
     expect(engine.actions).toEqual([]);
   });
+
+  it('reopens the whole player when opening main after Webamp was closed', () => {
+    engine.store.getState().display.closed = true;
+    setWindow('main', { open: true });
+
+    service.openWinampWindow('main');
+
+    expect(engine.calls).toEqual(['reopen']);
+    expect(engine.store.getState().display.closed).toBe(false);
+    expect(engine.actions).toEqual([]);
+  });
 });
