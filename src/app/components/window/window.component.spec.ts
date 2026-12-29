@@ -218,6 +218,22 @@ describe('WindowComponent', () => {
     expect(activated).toHaveBeenCalledTimes(1);
   });
 
+  it('hides without unmounting its content and shows the same DOM again', () => {
+    show('Visualizer', 'embed');
+    const content = pane().nativeElement.firstElementChild;
+    expect(frame().nativeElement.classList).not.toContain('is-hidden');
+
+    fixture.componentRef.setInput('visible', false);
+    fixture.detectChanges();
+    expect(frame().nativeElement.classList).toContain('is-hidden');
+    expect(pane().nativeElement.firstElementChild).toBe(content);
+
+    fixture.componentRef.setInput('visible', true);
+    fixture.detectChanges();
+    expect(frame().nativeElement.classList).not.toContain('is-hidden');
+    expect(pane().nativeElement.firstElementChild).toBe(content);
+  });
+
   it('follows isActive in the active class pair', () => {
     show('About', 'text', '50%', false);
     expect(frame().nativeElement.classList).toContain('z-0');

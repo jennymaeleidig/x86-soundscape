@@ -110,6 +110,7 @@ describe('Window bounds through the mounted Window', () => {
       {
         id: 'about',
         active: true,
+        visible: true,
         bounds: { x: 50, y: 50, w: 300, h: 200 },
       },
     ]);

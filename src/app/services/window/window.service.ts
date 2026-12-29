@@ -25,6 +25,7 @@ interface OpenWindow {
   handle: MountHandle;
   explicitBounds: WritableSignal<WindowBounds>;
   measuredBounds: WritableSignal<WindowBounds>;
+  visible: WritableSignal<boolean>;
 }
 
 /** Rounding and subpixel layout can differ from an explicit bound by under a pixel. */
@@ -50,21 +51,25 @@ export class WindowService {
    * set, derived from the same signal the collection is published through.
    */
   readonly activeWindow = computed<WindowSnapshot | null>(
-    () => this.state().at(-1) ?? null,
+    () => this.state().find((window) => window.active) ?? null,
   );
 
-  /** Every open Window, in open-set order, with its lowercase external id and resolved bounds. */
+  /**
+   * Every open Window, in open-set order, with its lowercase external id,
+   * active flag, visibility and resolved bounds.
+   */
   readonly state = computed<readonly WindowSnapshot[]>(() => {
-    const active = this.openWindows().at(-1);
+    const active = this.visibleWindows().at(-1);
     return this.openWindows().map((open) => ({
       id: externalFeatureId(open.options.id),
       active: open === active,
+      visible: open.visible(),
       bounds: this.effectiveBounds(open),
     }));
   });
 
   private readonly activeFeatureId = computed<FeatureId | null>(
-    () => this.openWindows().at(-1)?.options.id ?? null,
+    () => this.visibleWindows().at(-1)?.options.id ?? null,
   );
 
   constructor(
@@ -87,10 +92,12 @@ export class WindowService {
    * shape defaults untouched.
    */
   open(options: Options, bounds?: WindowBounds): void {
-    if (this.isOpen(options.id)) {
+    const existing = this.find(options.id);
+    if (existing) {
       if (bounds !== undefined) {
         this.setBounds(options.id, bounds);
       }
+      existing.visible.set(true);
       this.raise(options.id);
       return;
     }
@@ -117,6 +124,7 @@ export class WindowService {
       handle: { destroy: () => undefined },
       explicitBounds,
       measuredBounds,
+      visible: signal(true),
     };
 
     const handle = this.mount.mount(WindowComponent, mountedElement, [
@@ -125,6 +133,7 @@ export class WindowService {
       inputBinding('height', () => options.window.height),
       inputBinding('content', () => options.window.content),
       inputBinding('isActive', () => this.activeFeatureId() === options.id),
+      inputBinding('visible', () => open.visible()),
       inputBinding('bounds', () => explicitBounds()),
       outputBinding('onActivate', () => this.raise(options.id)),
       outputBinding('onClose', () => this.close(options.id)),
@@ -179,15 +188,34 @@ export class WindowService {
     open.mountedElement.remove();
   }
 
+  /** Hides an open Window without closing it or unmounting its content. */
+  hide(id: FeatureId): void {
+    this.find(id)?.visible.set(false);
+  }
+
+  /** Reveals a hidden open Window and raises it; showing a closed Window is a no-op. */
+  show(id: FeatureId): void {
+    const open = this.find(id);
+    if (!open || open.visible()) return;
+    open.visible.set(true);
+    this.raise(id);
+  }
+
   /**
-   * Brings an open Window to the front by moving its entry to the end of the
-   * collection. State only: no re-parenting and no geometry. Raising the
-   * already-active Window is the identity.
+   * Brings a visible open Window to the front by moving its entry to the end
+   * of the collection. State only: no re-parenting and no geometry. Raising a
+   * hidden or already-active Window is the identity.
    */
   raise(id: FeatureId): void {
     const windows = this.openWindows();
     const index = windows.findIndex((open) => open.options.id === id);
-    if (index < 0 || index === windows.length - 1) return;
+    if (
+      index < 0 ||
+      !windows[index].visible() ||
+      index === windows.length - 1
+    ) {
+      return;
+    }
 
     const next = [...windows];
     const [open] = next.splice(index, 1);
@@ -204,8 +232,8 @@ export class WindowService {
     return this.openWindows().find((open) => open.options.id === id);
   }
 
-  private isOpen(id: FeatureId): boolean {
-    return this.openWindows().some((open) => open.options.id === id);
+  private visibleWindows(): OpenWindow[] {
+    return this.openWindows().filter((open) => open.visible());
   }
 
   private effectiveBounds(open: OpenWindow): WindowGeometry {

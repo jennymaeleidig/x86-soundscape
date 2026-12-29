@@ -1,6 +1,7 @@
 <div
   #frame
   class="window absolute"
+  [class.is-hidden]="!visible()"
   [ngStyle]="frameStyles()"
   [ngClass]="[
     isActive() ? 'z-5' : 'z-0',

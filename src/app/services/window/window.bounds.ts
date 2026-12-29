@@ -35,5 +35,6 @@ export interface WindowGeometry {
 export interface WindowSnapshot {
   id: string;
   active: boolean;
+  visible: boolean;
   bounds: WindowGeometry;
 }

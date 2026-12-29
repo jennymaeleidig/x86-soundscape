@@ -58,11 +58,11 @@ _Avoid_: Background, workspace
 A desktop icon representing a Feature, taking its title and icon from it.
 
 **Window**:
-A draggable OS-style container opened by a Feature; at most one per Feature. Closing destroys it; activating the Feature again opens a new one, or raises the existing one.
+A draggable OS-style container opened by a Feature; at most one per Feature. Closing destroys it; hiding keeps it mounted and running in the background. Activating the Feature again opens a new one, shows a hidden one, or raises the existing one.
 _Avoid_: Dialog, frame, box
 
 **Active Window**:
-The frontmost Window — the one last opened or raised. At most one.
+The frontmost visible Window — the one last opened, raised, or shown. At most one; hidden Windows are never active.
 _Avoid_: focused, selected, current Window
 
 **Chrome**:

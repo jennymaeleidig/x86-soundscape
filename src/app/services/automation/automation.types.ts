@@ -84,6 +84,8 @@ export interface WeatherAutomationApi {
 export interface X86AutomationApi {
   open(id: string, bounds?: WindowBounds): void;
   close(id: string): void;
+  hide(id: string): void;
+  show(id: string): void;
   raise(id: string): void;
   setBounds(id: string, bounds: WindowBounds): void;
   listWindows(): WindowSnapshot[];

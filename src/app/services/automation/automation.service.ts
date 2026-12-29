@@ -178,6 +178,26 @@ export class AutomationService implements OnDestroy {
           this.windows.close(feature.id);
         },
       ),
+      hide: this.mutatingAction(
+        'hide',
+        (args): [id: string] => [
+          requireArgString(args, 0, 'hide', 'Feature id'),
+        ],
+        (id) => {
+          const feature = windowFeature(this.features, id, 'hide');
+          this.windows.hide(feature.id);
+        },
+      ),
+      show: this.mutatingAction(
+        'show',
+        (args): [id: string] => [
+          requireArgString(args, 0, 'show', 'Feature id'),
+        ],
+        (id) => {
+          const feature = windowFeature(this.features, id, 'show');
+          this.windows.show(feature.id);
+        },
+      ),
       raise: this.mutatingAction(
         'raise',
         (args): [id: string] => [

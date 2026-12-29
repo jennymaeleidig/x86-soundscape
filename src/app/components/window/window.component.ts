@@ -47,6 +47,9 @@ export class WindowComponent implements AfterViewInit, OnDestroy {
 
   readonly isActive = input(false);
 
+  /** Whether the Window is rendered; false hides it without unmounting its content. */
+  readonly visible = input(true);
+
   /** Explicit pixel bounds only: absent fields keep the cascade and shape defaults. */
   readonly bounds = input<WindowBounds>();
 
@@ -74,9 +77,7 @@ export class WindowComponent implements AfterViewInit, OnDestroy {
     return styles;
   });
 
-  readonly hasExplicitWidth = computed(
-    () => this.bounds()?.w !== undefined,
-  );
+  readonly hasExplicitWidth = computed(() => this.bounds()?.w !== undefined);
 
   ngAfterViewInit(): void {
     this.reportMeasured();
@@ -102,6 +103,7 @@ export class WindowComponent implements AfterViewInit, OnDestroy {
   }
 
   private reportMeasured(): void {
+    if (!this.visible()) return;
     this.onBoundsMeasured.emit(this.measure());
   }
 

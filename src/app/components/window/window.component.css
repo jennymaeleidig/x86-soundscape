@@ -41,3 +41,8 @@
 .window.explicit-width {
   min-width: 0;
 }
+
+/* Application hide state: keep the Window and its content mounted, not rendered. */
+.window.is-hidden {
+  display: none;
+}

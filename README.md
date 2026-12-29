@@ -31,7 +31,10 @@ Window, Pop-up, radio and Webamp controls (`playRadio(slug?)`, `tuneStation(slug
 `play`, `pause`, `stop`, `next`, `prev`, `reopenWinamp`, `openWinampWindow`,
 `closeWinampWindow` and `setWinampLayout`). The individual Webamp windows (`main`,
 `playlist`, `equalizer`, `milkdrop`) can be opened or closed by id, and their
-state is reported in `getState().winampWindows`. Mutations issued before the app is
+state is reported in `getState().winampWindows`. Desktop Windows can be hidden and
+shown with `hide(id)` and `show(id)`; hidden Windows stay mounted so their content
+keeps running, stay in `listWindows()` with `visible: false`, and are shown and raised
+again by `open(id)` or `show(id)`. Mutations issued before the app is
 ready are queued and run in order; failures surface through `x86:error` events.
 Layout presets (`default`, `split`, `compact`) can be applied with
 `window.x86.applyPreset(name)` or on load with `?preset=`. A Station can be selected with

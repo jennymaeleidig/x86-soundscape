@@ -93,11 +93,13 @@ describe('WindowService', () => {
       {
         id: 'weather',
         active: false,
+        visible: true,
         bounds: { x: 40, y: 50, w: 360, h: 480 },
       },
       {
         id: 'about',
         active: true,
+        visible: true,
         bounds: { x: 1, y: 2, w: 320, h: 240 },
       },
     ]);
@@ -208,6 +210,99 @@ describe('WindowService', () => {
     expect(service.openCount).toBe(3);
   });
 
+  it('hides an open Window without closing it and activates the most recently used visible survivor', () => {
+    service.open(optionsFor(FeatureId.About, 'About'));
+    service.open(optionsFor(FeatureId.Visualizer, 'Visualizer'));
+    service.open(optionsFor(FeatureId.Weather, 'Weather'));
+
+    service.hide(FeatureId.Weather);
+
+    expect(mount).toHaveBeenCalledTimes(3);
+    expect(bounds.childElementCount).toBe(3);
+    expect(service.openCount).toBe(3);
+    expect(service.isActive(FeatureId.Visualizer)).toBe(true);
+    expect(service.isActive(FeatureId.Weather)).toBe(false);
+    expect(service.listWindows()).toEqual([
+      {
+        id: 'about',
+        active: false,
+        visible: true,
+        bounds: { x: 0, y: 0, w: 0, h: 0 },
+      },
+      {
+        id: 'visualizer',
+        active: true,
+        visible: true,
+        bounds: { x: 0, y: 0, w: 0, h: 0 },
+      },
+      {
+        id: 'weather',
+        active: false,
+        visible: false,
+        bounds: { x: 0, y: 0, w: 0, h: 0 },
+      },
+    ]);
+  });
+
+  it('shows a hidden Window at the front and ignores hide, show and raise on closed or hidden targets', () => {
+    service.open(optionsFor(FeatureId.About, 'About'));
+    service.open(optionsFor(FeatureId.Weather, 'Weather'));
+
+    service.hide(FeatureId.Weather);
+    service.raise(FeatureId.Weather);
+    expect(service.isActive(FeatureId.About)).toBe(true);
+    expect(service.listWindows()[1]).toMatchObject({
+      id: 'weather',
+      active: false,
+      visible: false,
+    });
+
+    service.show(FeatureId.Weather);
+    expect(service.isActive(FeatureId.Weather)).toBe(true);
+    expect(service.listWindows()[1]).toMatchObject({
+      id: 'weather',
+      active: true,
+      visible: true,
+    });
+
+    service.close(FeatureId.Weather);
+    service.hide(FeatureId.Weather);
+    service.show(FeatureId.Weather);
+    expect(service.listWindows()).toHaveLength(1);
+    expect(service.listWindows()[0].id).toBe('about');
+    expect(mount).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves nothing active when every open Window is hidden', () => {
+    service.open(optionsFor(FeatureId.About, 'About'));
+
+    service.hide(FeatureId.About);
+
+    expect(service.activeWindow()).toBeNull();
+    expect(service.listWindows()[0]).toMatchObject({
+      id: 'about',
+      active: false,
+      visible: false,
+    });
+    expect(service.openCount).toBe(1);
+  });
+
+  it('opening a hidden Window shows and raises it without remounting', () => {
+    service.open(optionsFor(FeatureId.About, 'About'));
+    service.open(optionsFor(FeatureId.Weather, 'Weather'));
+    service.hide(FeatureId.About);
+
+    service.open(optionsFor(FeatureId.About, 'About'));
+
+    expect(mount).toHaveBeenCalledTimes(2);
+    expect(service.isActive(FeatureId.About)).toBe(true);
+    expect(service.listWindows()[1]).toMatchObject({
+      id: 'about',
+      active: true,
+      visible: true,
+    });
+  });
+
   it('ignores a close for a Feature that has no Window open', () => {
     service.open(optionsFor(FeatureId.About, 'About'));
 
@@ -235,11 +330,13 @@ describe('WindowService', () => {
       {
         id: 'about',
         active: false,
+        visible: true,
         bounds: { x: 12, y: 34, w: 320, h: 240 },
       },
       {
         id: 'weather',
         active: true,
+        visible: true,
         bounds: { x: 40, y: 50, w: 360, h: 480 },
       },
     ]);
@@ -307,11 +404,13 @@ describe('WindowService', () => {
       {
         id: 'about',
         active: false,
+        visible: true,
         bounds: { x: 1, y: 2, w: 0, h: 0 },
       },
       {
         id: 'weather',
         active: true,
+        visible: true,
         bounds: { x: 3, y: 4, w: 0, h: 0 },
       },
     ]);

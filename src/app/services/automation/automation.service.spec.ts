@@ -317,6 +317,61 @@ describe('AutomationService window commands and initialisation', () => {
     window.removeEventListener('x86:ready', ready);
   });
 
+  it('hides and shows open Windows through the API and x86:command without closing them', async () => {
+    TestBed.inject(AutomationService);
+    await becomeReady();
+    window.x86.open('about');
+    window.x86.open('visualizer');
+
+    window.x86.hide('visualizer');
+
+    expect(window.x86.listWindows()).toEqual([
+      {
+        id: 'about',
+        active: true,
+        visible: true,
+        bounds: { x: 0, y: 0, w: 0, h: 0 },
+      },
+      {
+        id: 'visualizer',
+        active: false,
+        visible: false,
+        bounds: { x: 0, y: 0, w: 0, h: 0 },
+      },
+    ]);
+    expect(window.x86.getState().windows).toEqual(window.x86.listWindows());
+
+    command('show', ['visualizer']);
+    expect(window.x86.listWindows()[1]).toMatchObject({
+      id: 'visualizer',
+      active: true,
+      visible: true,
+    });
+
+    command('hide', ['about']);
+    expect(window.x86.listWindows()[0]).toMatchObject({
+      id: 'about',
+      active: false,
+      visible: false,
+    });
+  });
+
+  it('queues hide and show before ready and applies them in arrival order', async () => {
+    TestBed.inject(AutomationService);
+
+    window.x86.open('about');
+    window.x86.hide('about');
+    expect(window.x86.listWindows()).toEqual([]);
+
+    await becomeReady();
+
+    expect(window.x86.listWindows()[0]).toMatchObject({
+      id: 'about',
+      active: false,
+      visible: false,
+    });
+  });
+
   it('runs a queued failing mutation through x86:error without throwing out of the listener', async () => {
     const error = vi.fn();
     window.addEventListener('x86:error', error);
@@ -405,11 +460,13 @@ describe('AutomationService validation and command bus', () => {
       {
         id: 'visualizer',
         active: false,
+        visible: true,
         bounds: { x: 40, y: 0, w: 0, h: 0 },
       },
       {
         id: 'about',
         active: true,
+        visible: true,
         bounds: { x: 10, y: 20, w: 400, h: 220 },
       },
     ]);
@@ -425,7 +482,7 @@ describe('AutomationService validation and command bus', () => {
   it('rejects unknown and non-Window Features from every Window method', async () => {
     await becomeReady();
 
-    for (const action of ['close', 'raise'] as const) {
+    for (const action of ['close', 'raise', 'hide', 'show'] as const) {
       expect(() => window.x86[action]('nope')).toThrow(
         /Unknown Feature "nope"/,
       );
@@ -440,6 +497,10 @@ describe('AutomationService validation and command bus', () => {
     expect(() => window.x86.setBounds('playradio', { x: 1 })).toThrow(
       /Feature "playradio" has no Window/,
     );
+    expect(() => window.x86.hide('webamp')).toThrow(
+      /Feature "webamp" has no Window/,
+    );
+    expect(() => window.x86.show('nope')).toThrow(/Unknown Feature "nope"/);
     expect(() => window.x86.setBounds('nope', { x: 1 })).toThrow(
       /Unknown Feature "nope"/,
     );
@@ -467,6 +528,7 @@ describe('AutomationService validation and command bus', () => {
     });
 
     expect(() => command('setBounds', ['about', { x: 'bad' }])).not.toThrow();
+    expect(() => command('hide', [5])).not.toThrow();
     expect(() => command('playRadio', [5])).not.toThrow();
     expect(() => command('surfer.setInterval', ['5'])).not.toThrow();
     expect(() => command('weather.setApp', [5])).not.toThrow();
@@ -477,6 +539,7 @@ describe('AutomationService validation and command bus', () => {
         action: 'setBounds',
         message: 'setBounds: bounds.x must be a finite number',
       },
+      { action: 'hide', message: 'hide: Feature id must be a string' },
       {
         action: 'playRadio',
         message: 'playRadio: Station slug must be a string',
@@ -500,11 +563,13 @@ describe('AutomationService validation and command bus', () => {
     window.x86.open('about');
     window.x86.setBounds('about', { x: 5 });
     window.x86.raise('about');
+    window.x86.hide('about');
+    window.x86.show('about');
     window.x86.openPopUp('about');
     window.x86.closePopUp();
     window.x86.close('about');
 
-    expect(tick).toHaveBeenCalledTimes(6);
+    expect(tick).toHaveBeenCalledTimes(8);
   });
 
   it('queues x86:command mutations before ready and runs them in arrival order', async () => {
@@ -536,6 +601,7 @@ describe('AutomationService validation and command bus', () => {
       {
         id: 'about',
         active: true,
+        visible: true,
         bounds: { x: 12, y: 34, w: 200, h: 0 },
       },
     ]);
@@ -1240,15 +1306,42 @@ describe('AutomationService layout presets', () => {
       {
         id: 'announcements',
         active: false,
+        visible: true,
         bounds: { x: 40, y: 40, w: 420, h: 420 },
       },
       {
         id: 'visualizer',
         active: true,
+        visible: true,
         bounds: { x: 540, y: 40, w: 420, h: 420 },
       },
     ]);
     expect(winamp.setWinampLayout).toHaveBeenCalledWith('center');
+  });
+
+  it('shows hidden listed Windows and closes hidden unlisted Windows', async () => {
+    await becomeReady();
+    window.x86.open('about');
+    window.x86.open('visualizer');
+    window.x86.hide('about');
+    window.x86.hide('visualizer');
+
+    window.x86.applyPreset('split');
+
+    expect(window.x86.listWindows()).toEqual([
+      {
+        id: 'announcements',
+        active: false,
+        visible: true,
+        bounds: { x: 40, y: 40, w: 420, h: 420 },
+      },
+      {
+        id: 'visualizer',
+        active: true,
+        visible: true,
+        bounds: { x: 540, y: 40, w: 420, h: 420 },
+      },
+    ]);
   });
 
   it('applies compact idempotently: reuses open Windows, overwrites moved bounds, and restores order and Active Window', async () => {
@@ -1265,11 +1358,13 @@ describe('AutomationService layout presets', () => {
       {
         id: 'about',
         active: false,
+        visible: true,
         bounds: { x: 40, y: 270, w: 300, h: 200 },
       },
       {
         id: 'weather',
         active: true,
+        visible: true,
         bounds: { x: 640, y: 40, w: 320, h: 260 },
       },
     ]);
@@ -1758,13 +1853,50 @@ describe('AutomationService applyPreset after a manual Window drag', () => {
       {
         id: 'about',
         active: false,
+        visible: true,
         bounds: { x: 40, y: 270, w: 300, h: 200 },
       },
       {
         id: 'weather',
         active: true,
+        visible: true,
         bounds: { x: 640, y: 40, w: 320, h: 260 },
       },
     ]);
+  });
+
+  it('hides an open Window by class without touching its mounted content, then shows it again', async () => {
+    TestBed.inject(AutomationService);
+    const appRef = TestBed.inject(ApplicationRef);
+    appRef.tick();
+    await drainMicrotasks();
+
+    window.x86.open('about');
+    const frame = desktop.querySelector('.window') as HTMLElement;
+    const content = frame.querySelector('.window-pane')!.firstElementChild;
+
+    window.x86.hide('about');
+
+    expect(frame.classList).toContain('is-hidden');
+    expect(frame.querySelector('.window-pane')!.firstElementChild).toBe(
+      content,
+    );
+    expect(window.x86.listWindows()[0]).toMatchObject({
+      id: 'about',
+      active: false,
+      visible: false,
+    });
+
+    window.x86.show('about');
+
+    expect(frame.classList).not.toContain('is-hidden');
+    expect(frame.querySelector('.window-pane')!.firstElementChild).toBe(
+      content,
+    );
+    expect(window.x86.listWindows()[0]).toMatchObject({
+      id: 'about',
+      active: true,
+      visible: true,
+    });
   });
 });
