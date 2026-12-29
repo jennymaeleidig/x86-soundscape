@@ -1,11 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" data-vc-generated-classes="cls:3" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 512 512">
   <defs>
-    <style>
-      .cls-1{fill:#ffffff}
-      .cls-2{fill:none;stroke:#000000;stroke-width:32;stroke-miterlimit:10}
-      .cls-3{font-family:&apos;pix Chicago&apos;, sans-serif;font-size:164px;fill:#000000;stroke:#000000;stroke-miterlimit:10}
-    </style>
     <clipPath id="clip-path-1">
       <path d="M0 0 L512 0 L512 512 L0 512 Z"/>
     </clipPath>
@@ -13,9 +8,11 @@
   <title>Artboard 1</title>
   <g id="Layer_1" data-name="Layer 1">
     <g>
-      <rect x="0" y="0" width="512" height="512" class="cls-1"/>
-      <rect x="0" y="0" width="512" height="512" class="cls-2" clip-path="url(#clip-path-1)"/>
+      <rect x="0" y="0" width="512" height="512" fill="#ffffff"/>
+      <g clip-path="url(#clip-path-1)">
+        <rect x="0" y="0" width="512" height="512" fill="none" stroke="#000000" stroke-width="32" stroke-miterlimit="10"/>
+      </g>
     </g>
-    <text transform="matrix(1 0 0 1 40.75 348.25)" x="0" y="0" xml:space="preserve" class="cls-3"><tspan x="0" y="0">x86</tspan></text>
+    <path d="M49.985 331L49.985 274.75L68.735 274.75L68.735 256L49.985 256L49.985 199.75L87.485 199.75L87.485 256L124.985 256L124.985 199.75L162.485 199.75L162.485 256L143.735 256L143.735 274.75L162.485 274.75L162.485 331L124.985 331L124.985 274.75L87.485 274.75L87.485 331ZM274.985 312.25L274.985 237.25L237.485 237.25L237.485 312.25ZM274.985 218.5L274.985 181L237.485 181L237.485 218.5ZM218.735 331L218.735 312.25L199.985 312.25L199.985 237.25L218.735 237.25L218.735 218.5L199.985 218.5L199.985 181L218.735 181L218.735 162.25L293.735 162.25L293.735 181L312.485 181L312.485 218.5L293.735 218.5L293.735 237.25L312.485 237.25L312.485 312.25L293.735 312.25L293.735 331ZM424.985 312.25L424.985 237.25L387.485 237.25L387.485 312.25ZM368.735 331L368.735 312.25L349.985 312.25L349.985 199.75L368.735 199.75L368.735 181L387.485 181L387.485 162.25L443.735 162.25L443.735 181L406.235 181L406.235 199.75L387.485 199.75L387.485 218.5L443.735 218.5L443.735 237.25L462.485 237.25L462.485 312.25L443.735 312.25L443.735 331Z" fill="#000000"/>
   </g>
 </svg>
