@@ -85,12 +85,14 @@ export class SurferService implements OnDestroy {
     this.syncAutoSurfTimer();
   }
 
-  toggleAutoSurf() {
-    this.stateSignal.update((state) => ({
-      ...state,
-      autoSurf: !state.autoSurf,
-    }));
+  setAutoSurf(autoSurf: boolean) {
+    if (this.stateSignal().autoSurf === autoSurf) return;
+    this.stateSignal.update((state) => ({ ...state, autoSurf }));
     this.syncAutoSurfTimer();
+  }
+
+  toggleAutoSurf() {
+    this.setAutoSurf(!this.stateSignal().autoSurf);
   }
 
   setInterval(minutes: number) {

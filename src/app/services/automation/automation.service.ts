@@ -34,6 +34,7 @@ import { URL_SURFACE } from '../station-link/url-surface';
 import { isRecord } from '../guards';
 import {
   optionalArgString,
+  requireArgBoolean,
   requireArgNumber,
   requireArgString,
   validateBounds,
@@ -307,6 +308,15 @@ export class AutomationService implements OnDestroy {
         next: this.mutatingAction('surfer.next', noArgs, () => {
           this.surferService.next();
         }),
+        setAutoSurf: this.mutatingAction(
+          'surfer.setAutoSurf',
+          (args): [autoSurf: boolean] => [
+            requireArgBoolean(args, 0, 'surfer.setAutoSurf', 'autoSurf'),
+          ],
+          (autoSurf) => {
+            this.surferService.setAutoSurf(autoSurf);
+          },
+        ),
         toggleAutoSurf: this.mutatingAction(
           'surfer.toggleAutoSurf',
           noArgs,

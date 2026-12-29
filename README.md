@@ -40,10 +40,11 @@ the resolved Station after the preset is applied. Query parameters are preserved
 Station selection changes.
 
 Nested namespaces control Ambience (`window.x86.ambience`), the Surfer
-(`window.x86.surfer`) and Weather (`window.x86.weather`). The same methods are
-available as `x86:command` actions using `namespace.method` paths, and
-`getState()` returns the complete JSON-serializable snapshot of the desktop,
-radio, Webamp, Ambience, Surfer and Weather state.
+(`window.x86.surfer`) and Weather (`window.x86.weather`). Surfer auto-surf can be
+set explicitly with `window.x86.surfer.setAutoSurf(true|false)` as well as toggled.
+The same methods are available as `x86:command` actions using `namespace.method`
+paths, and `getState()` returns the complete JSON-serializable snapshot of the
+desktop, radio, Webamp, Ambience, Surfer and Weather state.
 
 ### Browser autoplay limitation
 

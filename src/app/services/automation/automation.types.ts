@@ -68,6 +68,7 @@ export interface AmbienceAutomationApi {
 
 export interface SurferAutomationApi {
   next(): void;
+  setAutoSurf(autoSurf: boolean): void;
   toggleAutoSurf(): void;
   setInterval(minutes: number): void;
   state(): SurferStateSnapshot;

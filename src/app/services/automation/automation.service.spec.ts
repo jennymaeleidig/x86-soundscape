@@ -47,6 +47,7 @@ interface SurferMock {
   autoSurf: Mock;
   intervalMinutes: Mock;
   next: Mock;
+  setAutoSurf: Mock;
   toggleAutoSurf: Mock;
   setInterval: Mock;
 }
@@ -86,6 +87,7 @@ function surferMock(): SurferMock {
     autoSurf: vi.fn(() => false),
     intervalMinutes: vi.fn(() => 5),
     next: vi.fn(),
+    setAutoSurf: vi.fn(),
     toggleAutoSurf: vi.fn(),
     setInterval: vi.fn(),
   };
@@ -878,6 +880,7 @@ describe('AutomationService Ambience, Surfer, and Weather commands', () => {
     autoSurf: Mock;
     intervalMinutes: Mock;
     next: Mock;
+    setAutoSurf: Mock;
     toggleAutoSurf: Mock;
     setInterval: Mock;
   };
@@ -940,6 +943,8 @@ describe('AutomationService Ambience, Surfer, and Weather commands', () => {
     await becomeReady();
 
     window.x86.surfer.next();
+    window.x86.surfer.setAutoSurf(true);
+    window.x86.surfer.setAutoSurf(false);
     window.x86.surfer.toggleAutoSurf();
     window.x86.surfer.setInterval(10);
     window.x86.weather.toggle();
@@ -947,6 +952,8 @@ describe('AutomationService Ambience, Surfer, and Weather commands', () => {
     window.x86.weather.setLocation('Seattle, WA, USA');
 
     expect(surfer.next).toHaveBeenCalledOnce();
+    expect(surfer.setAutoSurf).toHaveBeenNthCalledWith(1, true);
+    expect(surfer.setAutoSurf).toHaveBeenNthCalledWith(2, false);
     expect(surfer.toggleAutoSurf).toHaveBeenCalledOnce();
     expect(surfer.setInterval).toHaveBeenCalledWith(10);
     expect(weather.toggle).toHaveBeenCalledOnce();
@@ -966,13 +973,14 @@ describe('AutomationService Ambience, Surfer, and Weather commands', () => {
     window.x86.ambience.volumeUp();
     window.x86.ambience.volumeDown();
     window.x86.surfer.next();
+    window.x86.surfer.setAutoSurf(true);
     window.x86.surfer.toggleAutoSurf();
     window.x86.surfer.setInterval(5);
     window.x86.weather.toggle();
     window.x86.weather.setApp('retro');
     window.x86.weather.setLocation('Seattle, WA, USA');
 
-    expect(tick).toHaveBeenCalledTimes(13);
+    expect(tick).toHaveBeenCalledTimes(14);
   });
 
   it('mirrors namespace paths on x86:command and supports namespace state reads', async () => {
@@ -984,6 +992,7 @@ describe('AutomationService Ambience, Surfer, and Weather commands', () => {
     command('ambience.play');
     command('ambience.mute');
     command('surfer.next');
+    command('surfer.setAutoSurf', [true]);
     command('surfer.setInterval', [15]);
     command('weather.setApp', ['retro']);
     command('weather.setLocation', ['Seattle, WA, USA']);
@@ -993,6 +1002,7 @@ describe('AutomationService Ambience, Surfer, and Weather commands', () => {
     expect(ambience.play).toHaveBeenCalledOnce();
     expect(ambience.toggle).toHaveBeenCalledOnce();
     expect(surfer.next).toHaveBeenCalledOnce();
+    expect(surfer.setAutoSurf).toHaveBeenCalledWith(true);
     expect(surfer.setInterval).toHaveBeenCalledWith(15);
     expect(weather.setActiveApp).toHaveBeenCalledWith('retro');
     expect(weather.updateLocation).toHaveBeenCalledWith('Seattle, WA, USA');
@@ -1099,16 +1109,24 @@ describe('AutomationService Ambience, Surfer, and Weather commands', () => {
     expect(() => window.x86.surfer.setInterval(2)).toThrow(
       /Unsupported auto-surf interval 2/,
     );
+    expect(() => window.x86.surfer.setAutoSurf('yes' as never)).toThrow(
+      /surfer.setAutoSurf: autoSurf must be a boolean/,
+    );
     expect(() => window.x86.weather.setApp('nope')).toThrow(
       /Unknown Weather source "nope"/,
     );
     expect(() => command('surfer.setInterval', [2])).not.toThrow();
+    expect(() => command('surfer.setAutoSurf', ['yes'])).not.toThrow();
     expect(() => command('weather.setApp', ['nope'])).not.toThrow();
 
     expect(errors).toEqual([
       {
         action: 'surfer.setInterval',
         message: 'Unsupported auto-surf interval 2.',
+      },
+      {
+        action: 'surfer.setAutoSurf',
+        message: 'surfer.setAutoSurf: autoSurf must be a boolean',
       },
       { action: 'weather.setApp', message: 'Unknown Weather source "nope"' },
     ]);
@@ -1172,7 +1190,7 @@ describe('AutomationService Surfer integration without a Window', () => {
     httpMock.expectNone((r) => r.url === SEARCH_URL);
 
     await withFakeTimers(async () => {
-      window.x86.surfer.toggleAutoSurf();
+      window.x86.surfer.setAutoSurf(true);
       window.x86.surfer.setInterval(10);
       expect(window.x86.getState().surfer.autoSurf).toBe(true);
       expect(window.x86.getState().surfer.intervalMinutes).toBe(10);
@@ -1190,6 +1208,9 @@ describe('AutomationService Surfer integration without a Window', () => {
       expect(() => window.x86.surfer.setInterval(2)).toThrow(
         /Unsupported auto-surf interval 2/,
       );
+
+      window.x86.surfer.setAutoSurf(false);
+      expect(window.x86.getState().surfer.autoSurf).toBe(false);
     });
   });
 });

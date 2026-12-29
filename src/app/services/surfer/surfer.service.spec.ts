@@ -209,6 +209,26 @@ describe('SurferService', () => {
     });
   });
 
+  it('sets auto-surf explicitly on and off without resetting an already-on countdown', async () => {
+    await withFakeTimers(async () => {
+      service.setAutoSurf(true);
+      expect(service.autoSurf()).toBe(true);
+
+      vi.advanceTimersByTime(4 * 60_000);
+      service.setAutoSurf(true);
+      vi.advanceTimersByTime(1 * 60_000);
+      expect(service.currentChannel()).toEqual(CHANNELS[1]);
+      flushOneVideo(httpMock);
+      await drainMicrotasks();
+
+      service.setAutoSurf(false);
+      expect(service.autoSurf()).toBe(false);
+      vi.advanceTimersByTime(30 * 60_000);
+      await drainMicrotasks();
+      httpMock.expectNone((r) => r.url === SEARCH_URL);
+    });
+  });
+
   it('resets the countdown when next is called manually while auto surf is on', async () => {
     await withFakeTimers(async () => {
       service.init();

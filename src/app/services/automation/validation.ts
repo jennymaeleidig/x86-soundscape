@@ -59,3 +59,16 @@ export function requireArgNumber(
   }
   return value;
 }
+
+export function requireArgBoolean(
+  args: readonly unknown[],
+  index: number,
+  action: string,
+  label: string,
+): boolean {
+  const value = args[index];
+  if (typeof value !== 'boolean') {
+    throw new Error(`${action}: ${label} must be a boolean`);
+  }
+  return value;
+}
