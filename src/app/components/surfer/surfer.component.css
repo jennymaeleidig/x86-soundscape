@@ -33,6 +33,11 @@
   font-size: 2.5cqw;
 }
 
+/* The wrapper ignores pointer events so the marquee stays interactive. */
+#surf-button-container button {
+  pointer-events: auto;
+}
+
 #surf-button-container button:not(:disabled) {
   cursor: pointer;
 }
