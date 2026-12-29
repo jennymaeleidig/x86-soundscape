@@ -71,3 +71,5 @@ allows autoplay — for example, Chromium launched with autoplay allowed
 - [aleclownes](https://aleclownes.com/2017/02/01/crt-display.html)
 - [WeatherStar 4000+ by netbymatt](https://github.com/netbymatt/ws4kp/)
 - [RetroCast by Lee Martin / The Weather Channel](https://weather.com/retro/)
+- “Chicago 12” font by Damien Guard, licensed under [CC BY-SA 3.0](http://creativecommons.org/licenses/by-sa/3.0/), from [FontStruct](https://fontstruct.com/fontstructions/show/918536)
+- “Geneva 9” font by Kelsey Higham, licensed under [CC BY 3.0](http://creativecommons.org/licenses/by/3.0/), from [FontStruct](https://fontstruct.com/fontstructions/show/349277)

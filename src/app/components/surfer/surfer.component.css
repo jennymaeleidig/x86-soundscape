@@ -1,7 +1,7 @@
 @import "@sakun/system.css/dist/system.css";
 
 #surfer {
-  font-family: "Chicago";
+  font-family: "Chicago 12";
   container-type: inline-size;
   width: min(480px, 90vw);
   aspect-ratio: 480 / 581;
@@ -88,7 +88,7 @@
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  font-family: Chicago_12;
+  font-family: "Chicago 12";
   font-size: 2.1cqw;
   line-height: 3cqw;
   pointer-events: auto;
@@ -148,7 +148,7 @@
   border-image: none;
   border-radius: 0;
   box-shadow: none;
-  font-family: Chicago_12;
+  font-family: "Chicago 12";
   font-size: 2.1cqw;
   line-height: 3cqw;
   cursor: default;

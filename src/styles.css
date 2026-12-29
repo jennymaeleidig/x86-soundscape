@@ -1,10 +1,28 @@
 @import "tailwindcss";
 
 @font-face {
-  font-family: "Chicago";
-  src: url("assets/fonts/pixChicago.ttf") format("truetype");
+  font-family: "Chicago 12";
+  src: url("assets/fonts/chicago-12/chicago-12.otf") format("opentype");
   font-weight: normal;
   font-style: normal;
+}
+
+@font-face {
+  font-family: "Geneva 9";
+  src: url("assets/fonts/geneva-9/geneva-9.otf") format("opentype");
+  font-weight: normal;
+  font-style: normal;
+}
+
+/*
+ * system.css sets the inherited "Chicago" face; desktop icon labels and
+ * editorial body copy opt into Geneva 9 while the rest of the chrome keeps
+ * Chicago 12. Normal tracking keeps the pixel face on its native grid.
+ */
+.font-geneva-9 {
+  font-family: "Geneva 9";
+  font-size: 1.5rem;
+  letter-spacing: normal;
 }
 
 :root {
@@ -50,7 +68,14 @@
 
   /* Component Tokens */
   --disabled: var(--sys-color-darkgrey);
-  font-family: "Chicago";
+  font-family: "Chicago 12";
+}
+
+html,
+body {
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+  text-rendering: optimizeSpeed;
 }
 
 body {

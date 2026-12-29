@@ -1,0 +1,11 @@
+/*
+ * Reach into Webamp's rendered playlist: it drops the skin's multi-word font
+ * name unquoted into inline CSS and sets 9px type with 0.5px tracking, both
+ * of which push the Chicago pixel face off its grid. Quote the family
+ * explicitly and use 12px with normal tracking.
+ */
+:host ::ng-deep #webamp .playlist-tracks .track-cell {
+  font-family: "Chicago 12", Arial, sans-serif;
+  font-size: 12px;
+  letter-spacing: normal;
+}
