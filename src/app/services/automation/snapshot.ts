@@ -20,9 +20,7 @@ export function plainChannel(channel: Channel): Channel {
   return { name: channel.name, collections: [...channel.collections] };
 }
 
-export function ambienceSnapshot(
-  state: AmbienceState,
-): AmbienceStateSnapshot {
+export function ambienceSnapshot(state: AmbienceState): AmbienceStateSnapshot {
   return {
     sound: state.sound ? { ...state.sound } : null,
     volume: state.volume,
@@ -75,17 +73,21 @@ export interface AutomationStateParts {
   weather: WeatherStateSnapshot;
 }
 
-export function buildAutomationState(parts: AutomationStateParts): AutomationState {
+export function buildAutomationState(
+  parts: AutomationStateParts,
+): AutomationState {
   const radio: RadioState = parts.winamp
     ? {
         playbackState: parts.winamp.playbackState,
         currentStation: parts.winamp.currentStation,
         selectedStation: parts.winamp.selectedStation,
+        playlistScrollPosition: parts.winamp.playlistScrollPosition,
       }
     : {
         playbackState: 'none',
         currentStation: null,
         selectedStation: null,
+        playlistScrollPosition: 0,
       };
   return {
     ready: parts.ready,

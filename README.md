@@ -28,8 +28,11 @@ Publishes to GitHub Pages at https://x86-soundscape.jenny-page.online/ (custom d
 
 `window.x86` exposes a synchronous automation surface for the desktop, including flat
 Window, Pop-up, radio and Webamp controls (`playRadio(slug?)`, `tuneStation(slug)`,
-`play`, `pause`, `stop`, `next`, `prev`, `reopenWinamp`, `openWinampWindow`,
-`closeWinampWindow` and `setWinampLayout`). The individual Webamp windows (`main`,
+`play`, `pause`, `stop`, `next`, `prev`, `scrollPlaylist`, `setPlaylistScroll`,
+`reopenWinamp`, `openWinampWindow`, `closeWinampWindow` and `setWinampLayout`).
+`scrollPlaylist(delta)` moves the playlist by whole rows (clamped at both ends),
+`setPlaylistScroll(position)` puts that zero-based row at the top, and
+`getState().radio.playlistScrollPosition` reports the current top row. The individual Webamp windows (`main`,
 `playlist`, `equalizer`, `milkdrop`) can be opened or closed by id, and their
 state is reported in `getState().winampWindows`. Desktop Windows can be hidden and
 shown with `hide(id)` and `show(id)`; hidden Windows stay mounted so their content

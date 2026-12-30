@@ -115,11 +115,14 @@ function winampMock() {
     stop: vi.fn(),
     next: vi.fn(),
     prev: vi.fn(),
+    scrollPlaylist: vi.fn(),
+    setPlaylistScroll: vi.fn(),
     setWinampLayout: vi.fn(),
     getState: vi.fn((): WinampStateSnapshot => ({
       playbackState: 'none',
       currentStation: null,
       selectedStation: null,
+      playlistScrollPosition: 0,
       winampWindows: defaultWinampWindows(),
     })),
   };
@@ -246,6 +249,7 @@ describe('AutomationService', () => {
       playbackState: 'none',
       currentStation: null,
       selectedStation: null,
+      playlistScrollPosition: 0,
     });
     expect(Object.keys(state.winampWindows).sort()).toEqual([
       'equalizer',
@@ -697,6 +701,8 @@ describe('AutomationService radio and Webamp commands', () => {
     window.x86.stop();
     window.x86.next();
     window.x86.prev();
+    window.x86.scrollPlaylist(2);
+    window.x86.setPlaylistScroll(7);
     window.x86.reopenWinamp();
     window.x86.openWinampWindow('equalizer');
     window.x86.closeWinampWindow('milkdrop');
@@ -711,6 +717,8 @@ describe('AutomationService radio and Webamp commands', () => {
     expect(winamp.stop).toHaveBeenCalledOnce();
     expect(winamp.next).toHaveBeenCalledOnce();
     expect(winamp.prev).toHaveBeenCalledOnce();
+    expect(winamp.scrollPlaylist).toHaveBeenCalledWith(2);
+    expect(winamp.setPlaylistScroll).toHaveBeenCalledWith(7);
     expect(winamp.reopenWinamp).toHaveBeenCalledOnce();
     expect(winamp.openWinampWindow).toHaveBeenCalledWith('equalizer');
     expect(winamp.closeWinampWindow).toHaveBeenCalledWith('milkdrop');
@@ -718,6 +726,15 @@ describe('AutomationService radio and Webamp commands', () => {
     expect(winamp.setWinampLayout).toHaveBeenNthCalledWith(2, {
       main: { x: 5, y: 6 },
     });
+  });
+
+  it('rejects non-integer playlist scroll arguments before delegating', async () => {
+    await becomeReady();
+
+    expect(() => window.x86.scrollPlaylist(0.5)).toThrow(/integer/);
+    expect(() => window.x86.setPlaylistScroll(1.5)).toThrow(/integer/);
+    expect(winamp.scrollPlaylist).not.toHaveBeenCalled();
+    expect(winamp.setPlaylistScroll).not.toHaveBeenCalled();
   });
 
   it('ticks after each post-ready radio and layout mutation', async () => {
@@ -731,12 +748,14 @@ describe('AutomationService radio and Webamp commands', () => {
     window.x86.stop();
     window.x86.next();
     window.x86.prev();
+    window.x86.scrollPlaylist(1);
+    window.x86.setPlaylistScroll(3);
     window.x86.reopenWinamp();
     window.x86.openWinampWindow('equalizer');
     window.x86.closeWinampWindow('playlist');
     window.x86.setWinampLayout('top-left');
 
-    expect(tick).toHaveBeenCalledTimes(11);
+    expect(tick).toHaveBeenCalledTimes(13);
   });
 
   it('mirrors flat x86:command action names for radio and layout', async () => {
@@ -750,6 +769,8 @@ describe('AutomationService radio and Webamp commands', () => {
     command('stop');
     command('next');
     command('prev');
+    command('scrollPlaylist', [2]);
+    command('setPlaylistScroll', [7]);
     command('reopenWinamp');
     command('openWinampWindow', ['equalizer']);
     command('closeWinampWindow', ['playlist']);
@@ -764,6 +785,8 @@ describe('AutomationService radio and Webamp commands', () => {
     expect(winamp.stop).toHaveBeenCalledOnce();
     expect(winamp.next).toHaveBeenCalledOnce();
     expect(winamp.prev).toHaveBeenCalledOnce();
+    expect(winamp.scrollPlaylist).toHaveBeenCalledWith(2);
+    expect(winamp.setPlaylistScroll).toHaveBeenCalledWith(7);
     expect(winamp.reopenWinamp).toHaveBeenCalledOnce();
     expect(winamp.openWinampWindow).toHaveBeenCalledWith('equalizer');
     expect(winamp.closeWinampWindow).toHaveBeenCalledWith('playlist');
@@ -904,6 +927,7 @@ describe('AutomationService radio and Webamp commands', () => {
       playbackState: 'paused',
       currentStation: current,
       selectedStation: selected,
+      playlistScrollPosition: 4,
       winampWindows,
     });
 
@@ -912,6 +936,7 @@ describe('AutomationService radio and Webamp commands', () => {
       playbackState: 'none',
       currentStation: null,
       selectedStation: null,
+      playlistScrollPosition: 0,
     });
 
     await becomeReady();
@@ -922,6 +947,7 @@ describe('AutomationService radio and Webamp commands', () => {
       playbackState: 'paused',
       currentStation: current,
       selectedStation: selected,
+      playlistScrollPosition: 4,
     });
     expect(state.winampWindows).toEqual(winampWindows);
   });

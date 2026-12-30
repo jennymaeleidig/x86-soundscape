@@ -60,6 +60,19 @@ export function requireArgNumber(
   return value;
 }
 
+export function requireArgInteger(
+  args: readonly unknown[],
+  index: number,
+  action: string,
+  label: string,
+): number {
+  const value = args[index];
+  if (!Number.isInteger(value)) {
+    throw new Error(`${action}: ${label} must be an integer`);
+  }
+  return value as number;
+}
+
 export function requireArgBoolean(
   args: readonly unknown[],
   index: number,

@@ -13,6 +13,11 @@ import {
 } from './group-size';
 import type { GroupSize, WindowBox } from './group-size';
 import { wireTuneGate } from './tune-gate';
+import {
+  clampPlaylistScrollOffset,
+  playlistScrollOffsetForPosition,
+  playlistScrollPositionForOffset,
+} from './playlist-scroll';
 import type { MediaSessionSurface } from './media-session';
 import { WEBAMP_ENGINE } from './engine';
 import type { Engine } from './engine';
@@ -37,6 +42,7 @@ export interface WinampStateSnapshot {
   playbackState: PlaybackState;
   currentStation: Station | null;
   selectedStation: Station | null;
+  playlistScrollPosition: number;
   winampWindows: WinampWindowsState;
 }
 
@@ -271,14 +277,47 @@ export class WinampService implements OnDestroy {
     this.webamp.play();
   }
 
+  /** Sets the top visible playlist row, clamped to the reachable range. */
+  setPlaylistScroll(position: number): void {
+    if (!Number.isInteger(position)) {
+      throw new Error('setPlaylistScroll: position must be an integer');
+    }
+    const state = this.webamp.store.getState();
+    const trackCount = state.playlist.trackOrder.length;
+    const sizeY = state.windows.genWindows['playlist']?.size[1] ?? 0;
+    const offset = clampPlaylistScrollOffset(position, trackCount, sizeY);
+    this.webamp.store.dispatch({
+      type: 'SET_PLAYLIST_SCROLL_POSITION',
+      position: playlistScrollPositionForOffset(offset, trackCount, sizeY),
+    });
+  }
+
+  /** Moves the playlist by whole rows, clamping at both ends. */
+  scrollPlaylist(delta: number): void {
+    if (!Number.isInteger(delta)) {
+      throw new Error('scrollPlaylist: delta must be an integer');
+    }
+    this.setPlaylistScroll(this.playlistScrollOffset() + delta);
+  }
+
   /** A plain snapshot of radio playback, Stations and Webamp window geometry. */
   getState(): WinampStateSnapshot {
     return {
       playbackState: toState(this.webamp.getPlayerMediaStatus()),
       currentStation: plainStation(this.stationLinks.currentStation()),
       selectedStation: plainStation(this.stationLinks.selectedStation()),
+      playlistScrollPosition: this.playlistScrollOffset(),
       winampWindows: this.winampWindows(),
     };
+  }
+
+  private playlistScrollOffset(): number {
+    const state = this.webamp.store.getState();
+    return playlistScrollOffsetForPosition(
+      state.display.playlistScrollPosition,
+      state.playlist.trackOrder.length,
+      state.windows.genWindows['playlist']?.size[1] ?? 0,
+    );
   }
 
   /** Opens one Webamp window; already open is a no-op. */

@@ -22,6 +22,7 @@ export interface RadioState {
   playbackState: PlaybackState;
   currentStation: Station | null;
   selectedStation: Station | null;
+  playlistScrollPosition: number;
 }
 
 export interface AmbienceStateSnapshot {
@@ -98,6 +99,8 @@ export interface X86AutomationApi {
   stop(): void;
   next(): void;
   prev(): void;
+  scrollPlaylist(delta: number): void;
+  setPlaylistScroll(position: number): void;
   reopenWinamp(): void;
   openWinampWindow(id: WinampWindowId): void;
   closeWinampWindow(id: WinampWindowId): void;

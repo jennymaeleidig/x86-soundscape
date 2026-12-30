@@ -416,6 +416,49 @@ describe('WinampService transport commands', () => {
     expect(engine.currentUrl()).toBe(Stations.stations[0].url);
   });
 
+  it('sets the top visible row and clamps to the reachable range', () => {
+    const maxOffset = Stations.stations.length - 4;
+    service.setPlaylistScroll(5);
+    expect(engine.store.getState().display.playlistScrollPosition).toBeCloseTo(
+      (5 / maxOffset) * 100,
+    );
+    expect(service.getState().playlistScrollPosition).toBe(5);
+
+    service.setPlaylistScroll(999);
+    expect(engine.store.getState().display.playlistScrollPosition).toBe(100);
+    expect(service.getState().playlistScrollPosition).toBe(maxOffset);
+
+    service.setPlaylistScroll(-3);
+    expect(engine.store.getState().display.playlistScrollPosition).toBe(0);
+    expect(service.getState().playlistScrollPosition).toBe(0);
+  });
+
+  it('scrolls by whole rows and clamps at both ends', () => {
+    service.scrollPlaylist(3);
+    expect(service.getState().playlistScrollPosition).toBe(3);
+    service.scrollPlaylist(-10);
+    expect(service.getState().playlistScrollPosition).toBe(0);
+    const maxOffset = Stations.stations.length - 4;
+    service.setPlaylistScroll(maxOffset - 2);
+    service.scrollPlaylist(10);
+    expect(service.getState().playlistScrollPosition).toBe(maxOffset);
+  });
+
+  it('scrolls without opening a closed playlist window', () => {
+    service.closeWinampWindow('playlist');
+    service.setPlaylistScroll(4);
+    expect(engine.store.getState().windows.genWindows['playlist'].open).toBe(
+      false,
+    );
+    expect(service.getState().playlistScrollPosition).toBe(4);
+  });
+
+  it('rejects non-integer scroll positions and deltas', () => {
+    expect(() => service.setPlaylistScroll(1.5)).toThrow(/integer/);
+    expect(() => service.scrollPlaylist(0.5)).toThrow(/integer/);
+    expect(() => service.scrollPlaylist(Number.NaN)).toThrow(/integer/);
+  });
+
   it('a tune moves the playlist selection and the Station link to the tuned Station', () => {
     const target = Stations.stations[6];
     engine.emitTrack(target.url);

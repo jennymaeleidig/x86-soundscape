@@ -35,6 +35,7 @@ import { isRecord } from '../guards';
 import {
   optionalArgString,
   requireArgBoolean,
+  requireArgInteger,
   requireArgNumber,
   requireArgString,
   validateBounds,
@@ -274,6 +275,24 @@ export class AutomationService implements OnDestroy {
       prev: this.mutatingAction('prev', noArgs, () => {
         this.winamp.prev();
       }),
+      scrollPlaylist: this.mutatingAction(
+        'scrollPlaylist',
+        (args): [delta: number] => [
+          requireArgInteger(args, 0, 'scrollPlaylist', 'delta'),
+        ],
+        (delta) => {
+          this.winamp.scrollPlaylist(delta);
+        },
+      ),
+      setPlaylistScroll: this.mutatingAction(
+        'setPlaylistScroll',
+        (args): [position: number] => [
+          requireArgInteger(args, 0, 'setPlaylistScroll', 'position'),
+        ],
+        (position) => {
+          this.winamp.setPlaylistScroll(position);
+        },
+      ),
       reopenWinamp: this.mutatingAction('reopenWinamp', noArgs, () => {
         this.winamp.reopenWinamp();
       }),

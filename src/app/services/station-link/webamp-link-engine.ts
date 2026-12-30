@@ -1,5 +1,9 @@
 import type { Action, AppState } from 'webamp';
 import type { Station } from '../../data/stations';
+import {
+  playlistScrollPositionForOffset,
+  visiblePlaylistRows,
+} from '../winamp/playlist-scroll';
 import type { StationLinkEngine } from './station-link';
 
 /** The slice of Webamp the Station link wiring reads and drives. */
@@ -12,10 +16,6 @@ export interface StationLinkWebamp {
   getPlayerMediaStatus(): string;
   reopen(): void;
 }
-
-const PLAYLIST_BASE_HEIGHT = 58;
-const PLAYLIST_RESIZE_SEGMENT_HEIGHT = 29;
-const TRACK_HEIGHT = 13;
 
 function stationForTrackId(
   state: AppState,
@@ -263,10 +263,7 @@ export function webampLinkEngine(
       const trackCount = state.playlist.trackOrder.length;
       const playlistWindow = state.windows.genWindows['playlist'];
       const sizeY = playlistWindow ? playlistWindow.size[1] : 0;
-      const visible = Math.floor(
-        (PLAYLIST_BASE_HEIGHT + PLAYLIST_RESIZE_SEGMENT_HEIGHT * sizeY) /
-          TRACK_HEIGHT,
-      );
+      const visible = visiblePlaylistRows(sizeY);
       const overflow = Math.max(0, trackCount - visible);
       if (overflow === 0) {
         return;
@@ -284,7 +281,11 @@ export function webampLinkEngine(
       const targetOffset = Math.min(overflow, Math.max(0, index));
       webamp.store.dispatch({
         type: 'SET_PLAYLIST_SCROLL_POSITION',
-        position: (targetOffset / overflow) * 100,
+        position: playlistScrollPositionForOffset(
+          targetOffset,
+          trackCount,
+          sizeY,
+        ),
       });
     },
   };
