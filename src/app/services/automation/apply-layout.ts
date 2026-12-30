@@ -7,11 +7,11 @@ import type { AmbienceService } from '../ambience/ambience';
 import type { SurferService } from '../surfer/surfer.service';
 import type { WeatherStarService } from '../weather-star/weather-star.service';
 import { hasWindow, windowFeature, windowOptions } from './features';
+import { featureCatalogs } from './capabilities';
 import { resolvePreset } from './presets';
 import {
   parseLayoutDefinition,
   type LayoutDefinition,
-  type LayoutDefinitionCatalogs,
   type NormalizedLayoutDefinition,
 } from './layout-definition';
 
@@ -22,20 +22,6 @@ export interface ApplyLayoutDeps {
   ambience: AmbienceService;
   surfer: SurferService;
   weather: WeatherStarService;
-}
-
-/** Feature catalogs used both to validate layouts and describe capabilities. */
-export function layoutCatalogs(
-  features: FeatureRegistry,
-): LayoutDefinitionCatalogs {
-  return {
-    featureIds: features.features.map((feature) =>
-      externalFeatureId(feature.id),
-    ),
-    managedWindowIds: features.features
-      .filter(hasWindow)
-      .map((feature) => externalFeatureId(feature.id)),
-  };
 }
 
 /** Applies one named preset by resolving it into the shared layout definition. */
@@ -55,7 +41,7 @@ export function applyLayoutPreset(
   };
   const parsed = parseLayoutDefinition(
     definition,
-    layoutCatalogs(deps.features),
+    featureCatalogs(deps.features.features),
     'applyPreset',
   );
   applyLayoutDefinition(parsed, deps);
@@ -80,6 +66,15 @@ export function applyLayoutDefinition(
       const externalId = externalFeatureId(feature.id);
       const isOpen = () =>
         deps.windows.listWindows().some((window) => window.id === externalId);
+      const reveal = (): void => {
+        if (directive.bounds !== undefined) {
+          deps.windows.setBounds(feature.id, directive.bounds);
+        }
+        // Raise then show so a hidden open Window also moves to its directive
+        // position without remounting.
+        deps.windows.raise(feature.id);
+        deps.windows.show(feature.id);
+      };
       switch (directive.state) {
         case 'open':
           deps.windows.open(windowOptions(feature), directive.bounds);
@@ -89,24 +84,12 @@ export function applyLayoutDefinition(
           break;
         case 'hide':
           if (isOpen()) {
-            if (directive.bounds !== undefined) {
-              deps.windows.setBounds(feature.id, directive.bounds);
-            }
-            // Move the Window to its directive position whether it was visible
-            // or hidden, then hide it without unmounting.
-            deps.windows.raise(feature.id);
-            deps.windows.show(feature.id);
+            reveal();
             deps.windows.hide(feature.id);
           }
           break;
         case 'show':
-          if (isOpen()) {
-            if (directive.bounds !== undefined) {
-              deps.windows.setBounds(feature.id, directive.bounds);
-            }
-            deps.windows.raise(feature.id);
-            deps.windows.show(feature.id);
-          }
+          if (isOpen()) reveal();
           break;
       }
     }

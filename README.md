@@ -84,7 +84,7 @@ same state.
   `main`, `playlist`, `equalizer`, or `milkdrop` keys and leaves omitted ones
   unchanged. `winamp.layout` (or its alias `positions`) accepts `"top-left"`,
   `"center"`, or a partial `{ windowId: { x, y } }` map.
-- **App state:** `weather.app` and `weather.location`; `surfer.autoSurf` and
+- **App state:** Weather source `weather.app` and `weather.location`; `surfer.autoSurf` and
   `surfer.intervalMinutes` (alias `interval`) using the allowed interval presets;
   `ambience.playing`, `ambience.muted`, and `ambience.volume` (clamped). Weather
   Window visibility is deterministic through the managed-window directives rather than
@@ -107,7 +107,7 @@ snapshot of the desktop, radio, Webamp, Ambience, Surfer and Weather state.
 manifest: API and schema versions, every action path (including namespace actions) with
 its argument JSON Schema, the layout definition schema, and catalogs for feature ids,
 managed Window ids, Pop-up ids, Winamp window ids, preset names, Station slugs with
-descriptor metadata, Weather apps and allowed Surfer intervals. The same manifest is
+descriptor metadata, Weather sources and allowed Surfer intervals. The same manifest is
 checked in at [`src/assets/automation-capabilities.json`](src/assets/automation-capabilities.json)
 and served at `/assets/automation-capabilities.json`; a test keeps it identical to the
 live registry.

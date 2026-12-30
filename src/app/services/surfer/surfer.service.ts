@@ -13,8 +13,15 @@ export type AutoSurfInterval = (typeof AUTO_SURF_INTERVALS)[number];
 
 const DEFAULT_AUTO_SURF_INTERVAL: AutoSurfInterval = 5;
 
-const isAutoSurfInterval = (value: number): value is AutoSurfInterval =>
+export const isAutoSurfInterval = (value: unknown): value is AutoSurfInterval =>
   AUTO_SURF_INTERVALS.some((preset) => preset === value);
+
+export function autoSurfIntervalErrorMessage(value: unknown): string {
+  return (
+    `Unsupported auto-surf interval ${String(value)}. ` +
+    `Expected one of ${AUTO_SURF_INTERVALS.join(', ')} minutes.`
+  );
+}
 
 export interface SurferState {
   channel: Channel;
@@ -97,10 +104,7 @@ export class SurferService implements OnDestroy {
 
   setInterval(minutes: number) {
     if (!isAutoSurfInterval(minutes)) {
-      throw new RangeError(
-        `Unsupported auto-surf interval ${String(minutes)}. ` +
-          `Expected one of ${AUTO_SURF_INTERVALS.join(', ')} minutes.`,
-      );
+      throw new RangeError(autoSurfIntervalErrorMessage(minutes));
     }
     this.stateSignal.update((state) => ({
       ...state,

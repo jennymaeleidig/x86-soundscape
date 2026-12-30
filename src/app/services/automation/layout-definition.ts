@@ -1,6 +1,5 @@
 import { isRecord } from '../guards';
 import {
-  WINAMP_WINDOW_IDS,
   validateWinampLayout,
   validateWinampWindowId,
   type WinampLayout,
@@ -10,7 +9,10 @@ import {
 import type { WindowBounds } from '../window/window.bounds';
 import { validateBounds } from './validation';
 import { WEATHER_SOURCES } from '../weather-star/weather-sources';
-import { AUTO_SURF_INTERVALS } from '../surfer/surfer.service';
+import {
+  autoSurfIntervalErrorMessage,
+  isAutoSurfInterval,
+} from '../surfer/surfer.service';
 
 /** How a managed Window is treated by a layout directive. */
 export type LayoutWindowState = 'open' | 'close' | 'show' | 'hide';
@@ -108,12 +110,13 @@ export interface NormalizedLayoutDefinition {
   ambience?: LayoutAmbienceDefinition;
 }
 
-const WINAMP_WINDOW_ID_SET: ReadonlySet<string> = new Set(WINAMP_WINDOW_IDS);
-const WEATHER_APP_ID_SET: ReadonlySet<string> = new Set(
+const WEATHER_SOURCE_ID_SET: ReadonlySet<string> = new Set(
   WEATHER_SOURCES.map((source) => source.id),
 );
 
-const WINDOW_STATE_ALIASES: Readonly<Record<string, LayoutWindowState>> = {
+export const WINDOW_STATES: Readonly<
+  Record<LayoutWindowStateInput, LayoutWindowState>
+> = {
   open: 'open',
   close: 'close',
   closed: 'close',
@@ -122,6 +125,10 @@ const WINDOW_STATE_ALIASES: Readonly<Record<string, LayoutWindowState>> = {
   hide: 'hide',
   hidden: 'hide',
 };
+
+export const WINDOW_STATE_VALUES = Object.keys(
+  WINDOW_STATES,
+) as readonly LayoutWindowStateInput[];
 
 const DEFINITION_KEYS = new Set([
   'windows',
@@ -167,10 +174,10 @@ function parseWindowState(
   id: string,
 ): LayoutWindowState {
   if (value === undefined) return 'open';
-  if (typeof value !== 'string' || !(value in WINDOW_STATE_ALIASES)) {
+  if (typeof value !== 'string' || !(value in WINDOW_STATES)) {
     fail(action, `window "${id}" state must be one of open, close, show, hide`);
   }
-  return WINDOW_STATE_ALIASES[value];
+  return WINDOW_STATES[value as LayoutWindowStateInput];
 }
 
 function parseWindows(
@@ -232,11 +239,11 @@ function parseWinamp(
     );
     windows = {};
     for (const [key, rawOpen] of Object.entries(rawWindows)) {
-      if (!WINAMP_WINDOW_ID_SET.has(key)) validateWinampWindowId(key);
+      const windowId = validateWinampWindowId(key);
       if (typeof rawOpen !== 'boolean') {
         fail(action, `winamp.windows.${key} must be a boolean`);
       }
-      windows[key as WinampWindowId] = rawOpen;
+      windows[windowId] = rawOpen;
     }
   }
   const hasLayout = winamp['layout'] !== undefined;
@@ -261,7 +268,7 @@ function parseWeather(value: unknown, action: string): LayoutWeatherDefinition {
     if (typeof app !== 'string') {
       fail(action, 'weather.app must be a string');
     }
-    if (!WEATHER_APP_ID_SET.has(app)) {
+    if (!WEATHER_SOURCE_ID_SET.has(app)) {
       fail(action, `Unknown Weather source "${app}"`);
     }
   }
@@ -293,13 +300,9 @@ function parseSurfer(
   const rawInterval = intervalMinutes ?? interval;
   let normalizedInterval: number | undefined;
   if (rawInterval !== undefined) {
-    if (
-      typeof rawInterval !== 'number' ||
-      !(AUTO_SURF_INTERVALS as readonly number[]).includes(rawInterval)
-    ) {
+    if (!isAutoSurfInterval(rawInterval)) {
       throw new RangeError(
-        `${action}: Unsupported auto-surf interval ${String(rawInterval)}. ` +
-          `Expected one of ${AUTO_SURF_INTERVALS.join(', ')} minutes.`,
+        `${action}: ${autoSurfIntervalErrorMessage(rawInterval)}`,
       );
     }
     normalizedInterval = rawInterval;

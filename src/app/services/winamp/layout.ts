@@ -28,8 +28,12 @@ export interface WinampPoint {
 /** A partial map of Webamp window positions; omitted windows stay unchanged. */
 export type WinampPositionMap = Partial<Record<WinampWindowId, WinampPoint>>;
 
+/** The named stack layouts. */
+export const WINAMP_LAYOUT_NAMES = ['top-left', 'center'] as const;
+
 /** The named stack layouts or an explicit position map. */
-export type WinampLayout = 'top-left' | 'center' | WinampPositionMap;
+export type WinampLayout =
+  (typeof WINAMP_LAYOUT_NAMES)[number] | WinampPositionMap;
 
 export function defaultWinampWindows(): WinampWindowsState {
   return Object.fromEntries(
@@ -93,8 +97,11 @@ export function validateWinampPositionMap(value: unknown): WinampPositionMap {
 
 /** Validates a named layout or raw position map, with descriptive errors. */
 export function validateWinampLayout(value: unknown): WinampLayout {
-  if (value === 'top-left' || value === 'center') {
-    return value;
+  if (
+    typeof value === 'string' &&
+    (WINAMP_LAYOUT_NAMES as readonly string[]).includes(value)
+  ) {
+    return value as (typeof WINAMP_LAYOUT_NAMES)[number];
   }
   if (isRecord(value)) {
     return validateWinampPositionMap(value);

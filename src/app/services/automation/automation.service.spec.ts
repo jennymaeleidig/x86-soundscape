@@ -2257,11 +2257,11 @@ describe('AutomationService declarative layouts and capability APIs', () => {
       artist: Stations.stations[0].metaData?.artist ?? null,
       title: Stations.stations[0].metaData?.title ?? null,
     });
-    expect([...manifest.catalogs.weatherAppIds].sort()).toEqual([
+    expect([...manifest.catalogs.weatherSourceIds].sort()).toEqual([
       'retro',
       'ws4kp',
     ]);
-    expect(manifest.catalogs.weatherApps).toEqual([
+    expect(manifest.catalogs.weatherSources).toEqual([
       {
         id: 'ws4kp',
         displayName: 'WeatherStar 4000+',

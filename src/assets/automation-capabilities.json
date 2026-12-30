@@ -124,9 +124,7 @@
                 "items": {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": [
-                    "id"
-                  ],
+                  "required": ["id"],
                   "properties": {
                     "id": {
                       "type": "string",
@@ -142,11 +140,11 @@
                       "enum": [
                         "open",
                         "close",
-                        "show",
-                        "hide",
                         "closed",
-                        "hidden",
-                        "shown"
+                        "show",
+                        "shown",
+                        "hide",
+                        "hidden"
                       ]
                     },
                     "action": {
@@ -154,11 +152,11 @@
                       "enum": [
                         "open",
                         "close",
-                        "show",
-                        "hide",
                         "closed",
-                        "hidden",
-                        "shown"
+                        "show",
+                        "shown",
+                        "hide",
+                        "hidden"
                       ]
                     },
                     "bounds": {
@@ -183,10 +181,7 @@
               },
               "unlistedWindows": {
                 "type": "string",
-                "enum": [
-                  "close",
-                  "keep"
-                ]
+                "enum": ["close", "keep"]
               },
               "winamp": {
                 "anyOf": [
@@ -194,20 +189,15 @@
                     "anyOf": [
                       {
                         "type": "string",
-                        "enum": [
-                          "top-left",
-                          "center"
-                        ]
+                        "enum": ["top-left", "center"]
                       },
                       {
                         "type": "object",
+                        "additionalProperties": false,
                         "properties": {
                           "main": {
                             "type": "object",
-                            "required": [
-                              "x",
-                              "y"
-                            ],
+                            "required": ["x", "y"],
                             "properties": {
                               "x": {
                                 "type": "number"
@@ -219,10 +209,7 @@
                           },
                           "playlist": {
                             "type": "object",
-                            "required": [
-                              "x",
-                              "y"
-                            ],
+                            "required": ["x", "y"],
                             "properties": {
                               "x": {
                                 "type": "number"
@@ -234,10 +221,7 @@
                           },
                           "equalizer": {
                             "type": "object",
-                            "required": [
-                              "x",
-                              "y"
-                            ],
+                            "required": ["x", "y"],
                             "properties": {
                               "x": {
                                 "type": "number"
@@ -249,10 +233,7 @@
                           },
                           "milkdrop": {
                             "type": "object",
-                            "required": [
-                              "x",
-                              "y"
-                            ],
+                            "required": ["x", "y"],
                             "properties": {
                               "x": {
                                 "type": "number"
@@ -292,20 +273,15 @@
                         "anyOf": [
                           {
                             "type": "string",
-                            "enum": [
-                              "top-left",
-                              "center"
-                            ]
+                            "enum": ["top-left", "center"]
                           },
                           {
                             "type": "object",
+                            "additionalProperties": false,
                             "properties": {
                               "main": {
                                 "type": "object",
-                                "required": [
-                                  "x",
-                                  "y"
-                                ],
+                                "required": ["x", "y"],
                                 "properties": {
                                   "x": {
                                     "type": "number"
@@ -317,10 +293,7 @@
                               },
                               "playlist": {
                                 "type": "object",
-                                "required": [
-                                  "x",
-                                  "y"
-                                ],
+                                "required": ["x", "y"],
                                 "properties": {
                                   "x": {
                                     "type": "number"
@@ -332,10 +305,7 @@
                               },
                               "equalizer": {
                                 "type": "object",
-                                "required": [
-                                  "x",
-                                  "y"
-                                ],
+                                "required": ["x", "y"],
                                 "properties": {
                                   "x": {
                                     "type": "number"
@@ -347,10 +317,7 @@
                               },
                               "milkdrop": {
                                 "type": "object",
-                                "required": [
-                                  "x",
-                                  "y"
-                                ],
+                                "required": ["x", "y"],
                                 "properties": {
                                   "x": {
                                     "type": "number"
@@ -368,20 +335,15 @@
                         "anyOf": [
                           {
                             "type": "string",
-                            "enum": [
-                              "top-left",
-                              "center"
-                            ]
+                            "enum": ["top-left", "center"]
                           },
                           {
                             "type": "object",
+                            "additionalProperties": false,
                             "properties": {
                               "main": {
                                 "type": "object",
-                                "required": [
-                                  "x",
-                                  "y"
-                                ],
+                                "required": ["x", "y"],
                                 "properties": {
                                   "x": {
                                     "type": "number"
@@ -393,10 +355,7 @@
                               },
                               "playlist": {
                                 "type": "object",
-                                "required": [
-                                  "x",
-                                  "y"
-                                ],
+                                "required": ["x", "y"],
                                 "properties": {
                                   "x": {
                                     "type": "number"
@@ -408,10 +367,7 @@
                               },
                               "equalizer": {
                                 "type": "object",
-                                "required": [
-                                  "x",
-                                  "y"
-                                ],
+                                "required": ["x", "y"],
                                 "properties": {
                                   "x": {
                                     "type": "number"
@@ -423,10 +379,7 @@
                               },
                               "milkdrop": {
                                 "type": "object",
-                                "required": [
-                                  "x",
-                                  "y"
-                                ],
+                                "required": ["x", "y"],
                                 "properties": {
                                   "x": {
                                     "type": "number"
@@ -450,10 +403,7 @@
                 "properties": {
                   "app": {
                     "type": "string",
-                    "enum": [
-                      "ws4kp",
-                      "retro"
-                    ]
+                    "enum": ["ws4kp", "retro"]
                   },
                   "location": {
                     "type": "string"
@@ -469,23 +419,11 @@
                   },
                   "interval": {
                     "type": "number",
-                    "enum": [
-                      1,
-                      5,
-                      10,
-                      15,
-                      30
-                    ]
+                    "enum": [1, 5, 10, 15, 30]
                   },
                   "intervalMinutes": {
                     "type": "number",
-                    "enum": [
-                      1,
-                      5,
-                      10,
-                      15,
-                      30
-                    ]
+                    "enum": [1, 5, 10, 15, 30]
                   }
                 }
               },
@@ -520,11 +458,7 @@
         "prefixItems": [
           {
             "type": "string",
-            "enum": [
-              "default",
-              "split",
-              "compact"
-            ]
+            "enum": ["default", "split", "compact"]
           }
         ],
         "minItems": 1,
@@ -539,12 +473,7 @@
         "prefixItems": [
           {
             "type": "string",
-            "enum": [
-              "about",
-              "announcements",
-              "visualizer",
-              "weather"
-            ]
+            "enum": ["about", "announcements", "visualizer", "weather"]
           }
         ],
         "minItems": 1,
@@ -569,12 +498,7 @@
         "prefixItems": [
           {
             "type": "string",
-            "enum": [
-              "main",
-              "playlist",
-              "equalizer",
-              "milkdrop"
-            ]
+            "enum": ["main", "playlist", "equalizer", "milkdrop"]
           }
         ],
         "minItems": 1,
@@ -610,12 +534,7 @@
         "prefixItems": [
           {
             "type": "string",
-            "enum": [
-              "about",
-              "announcements",
-              "visualizer",
-              "weather"
-            ]
+            "enum": ["about", "announcements", "visualizer", "weather"]
           }
         ],
         "minItems": 1,
@@ -668,12 +587,7 @@
         "prefixItems": [
           {
             "type": "string",
-            "enum": [
-              "about",
-              "announcements",
-              "visualizer",
-              "weather"
-            ]
+            "enum": ["about", "announcements", "visualizer", "weather"]
           },
           {
             "type": "object",
@@ -705,10 +619,7 @@
         "prefixItems": [
           {
             "type": "string",
-            "enum": [
-              "about",
-              "announcements"
-            ]
+            "enum": ["about", "announcements"]
           }
         ],
         "minItems": 1,
@@ -723,12 +634,7 @@
         "prefixItems": [
           {
             "type": "string",
-            "enum": [
-              "main",
-              "playlist",
-              "equalizer",
-              "milkdrop"
-            ]
+            "enum": ["main", "playlist", "equalizer", "milkdrop"]
           }
         ],
         "minItems": 1,
@@ -814,12 +720,7 @@
         "prefixItems": [
           {
             "type": "string",
-            "enum": [
-              "about",
-              "announcements",
-              "visualizer",
-              "weather"
-            ]
+            "enum": ["about", "announcements", "visualizer", "weather"]
           }
         ],
         "minItems": 1,
@@ -858,12 +759,7 @@
         "prefixItems": [
           {
             "type": "string",
-            "enum": [
-              "about",
-              "announcements",
-              "visualizer",
-              "weather"
-            ]
+            "enum": ["about", "announcements", "visualizer", "weather"]
           },
           {
             "type": "object",
@@ -911,20 +807,15 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "top-left",
-                  "center"
-                ]
+                "enum": ["top-left", "center"]
               },
               {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                   "main": {
                     "type": "object",
-                    "required": [
-                      "x",
-                      "y"
-                    ],
+                    "required": ["x", "y"],
                     "properties": {
                       "x": {
                         "type": "number"
@@ -936,10 +827,7 @@
                   },
                   "playlist": {
                     "type": "object",
-                    "required": [
-                      "x",
-                      "y"
-                    ],
+                    "required": ["x", "y"],
                     "properties": {
                       "x": {
                         "type": "number"
@@ -951,10 +839,7 @@
                   },
                   "equalizer": {
                     "type": "object",
-                    "required": [
-                      "x",
-                      "y"
-                    ],
+                    "required": ["x", "y"],
                     "properties": {
                       "x": {
                         "type": "number"
@@ -966,10 +851,7 @@
                   },
                   "milkdrop": {
                     "type": "object",
-                    "required": [
-                      "x",
-                      "y"
-                    ],
+                    "required": ["x", "y"],
                     "properties": {
                       "x": {
                         "type": "number"
@@ -996,12 +878,7 @@
         "prefixItems": [
           {
             "type": "string",
-            "enum": [
-              "about",
-              "announcements",
-              "visualizer",
-              "weather"
-            ]
+            "enum": ["about", "announcements", "visualizer", "weather"]
           }
         ],
         "minItems": 1,
@@ -1050,13 +927,7 @@
         "prefixItems": [
           {
             "type": "number",
-            "enum": [
-              1,
-              5,
-              10,
-              15,
-              30
-            ]
+            "enum": [1, 5, 10, 15, 30]
           }
         ],
         "minItems": 1,
@@ -1142,10 +1013,7 @@
         "prefixItems": [
           {
             "type": "string",
-            "enum": [
-              "ws4kp",
-              "retro"
-            ]
+            "enum": ["ws4kp", "retro"]
           }
         ],
         "minItems": 1,
@@ -1199,27 +1067,10 @@
       "ambience",
       "weather"
     ],
-    "managedWindowIds": [
-      "about",
-      "announcements",
-      "visualizer",
-      "weather"
-    ],
-    "popUpIds": [
-      "about",
-      "announcements"
-    ],
-    "winampWindowIds": [
-      "main",
-      "playlist",
-      "equalizer",
-      "milkdrop"
-    ],
-    "presets": [
-      "default",
-      "split",
-      "compact"
-    ],
+    "managedWindowIds": ["about", "announcements", "visualizer", "weather"],
+    "popUpIds": ["about", "announcements"],
+    "winampWindowIds": ["main", "playlist", "equalizer", "milkdrop"],
+    "presets": ["default", "split", "compact"],
     "stations": [
       {
         "slug": "wrir-97-3fm-richmond-va",
@@ -1347,7 +1198,7 @@
         "title": "BirdHause"
       }
     ],
-    "weatherApps": [
+    "weatherSources": [
       {
         "id": "ws4kp",
         "displayName": "WeatherStar 4000+",
@@ -1359,17 +1210,8 @@
         "acceptsLocationParam": false
       }
     ],
-    "weatherAppIds": [
-      "ws4kp",
-      "retro"
-    ],
-    "surferIntervals": [
-      1,
-      5,
-      10,
-      15,
-      30
-    ]
+    "weatherSourceIds": ["ws4kp", "retro"],
+    "surferIntervals": [1, 5, 10, 15, 30]
   },
   "layoutDefinitionSchema": {
     "type": "object",
@@ -1380,29 +1222,22 @@
         "items": {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "id"
-          ],
+          "required": ["id"],
           "properties": {
             "id": {
               "type": "string",
-              "enum": [
-                "about",
-                "announcements",
-                "visualizer",
-                "weather"
-              ]
+              "enum": ["about", "announcements", "visualizer", "weather"]
             },
             "state": {
               "type": "string",
               "enum": [
                 "open",
                 "close",
-                "show",
-                "hide",
                 "closed",
-                "hidden",
-                "shown"
+                "show",
+                "shown",
+                "hide",
+                "hidden"
               ]
             },
             "action": {
@@ -1410,11 +1245,11 @@
               "enum": [
                 "open",
                 "close",
-                "show",
-                "hide",
                 "closed",
-                "hidden",
-                "shown"
+                "show",
+                "shown",
+                "hide",
+                "hidden"
               ]
             },
             "bounds": {
@@ -1439,10 +1274,7 @@
       },
       "unlistedWindows": {
         "type": "string",
-        "enum": [
-          "close",
-          "keep"
-        ]
+        "enum": ["close", "keep"]
       },
       "winamp": {
         "anyOf": [
@@ -1450,20 +1282,15 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "top-left",
-                  "center"
-                ]
+                "enum": ["top-left", "center"]
               },
               {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                   "main": {
                     "type": "object",
-                    "required": [
-                      "x",
-                      "y"
-                    ],
+                    "required": ["x", "y"],
                     "properties": {
                       "x": {
                         "type": "number"
@@ -1475,10 +1302,7 @@
                   },
                   "playlist": {
                     "type": "object",
-                    "required": [
-                      "x",
-                      "y"
-                    ],
+                    "required": ["x", "y"],
                     "properties": {
                       "x": {
                         "type": "number"
@@ -1490,10 +1314,7 @@
                   },
                   "equalizer": {
                     "type": "object",
-                    "required": [
-                      "x",
-                      "y"
-                    ],
+                    "required": ["x", "y"],
                     "properties": {
                       "x": {
                         "type": "number"
@@ -1505,10 +1326,7 @@
                   },
                   "milkdrop": {
                     "type": "object",
-                    "required": [
-                      "x",
-                      "y"
-                    ],
+                    "required": ["x", "y"],
                     "properties": {
                       "x": {
                         "type": "number"
@@ -1548,20 +1366,15 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "enum": [
-                      "top-left",
-                      "center"
-                    ]
+                    "enum": ["top-left", "center"]
                   },
                   {
                     "type": "object",
+                    "additionalProperties": false,
                     "properties": {
                       "main": {
                         "type": "object",
-                        "required": [
-                          "x",
-                          "y"
-                        ],
+                        "required": ["x", "y"],
                         "properties": {
                           "x": {
                             "type": "number"
@@ -1573,10 +1386,7 @@
                       },
                       "playlist": {
                         "type": "object",
-                        "required": [
-                          "x",
-                          "y"
-                        ],
+                        "required": ["x", "y"],
                         "properties": {
                           "x": {
                             "type": "number"
@@ -1588,10 +1398,7 @@
                       },
                       "equalizer": {
                         "type": "object",
-                        "required": [
-                          "x",
-                          "y"
-                        ],
+                        "required": ["x", "y"],
                         "properties": {
                           "x": {
                             "type": "number"
@@ -1603,10 +1410,7 @@
                       },
                       "milkdrop": {
                         "type": "object",
-                        "required": [
-                          "x",
-                          "y"
-                        ],
+                        "required": ["x", "y"],
                         "properties": {
                           "x": {
                             "type": "number"
@@ -1624,20 +1428,15 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "enum": [
-                      "top-left",
-                      "center"
-                    ]
+                    "enum": ["top-left", "center"]
                   },
                   {
                     "type": "object",
+                    "additionalProperties": false,
                     "properties": {
                       "main": {
                         "type": "object",
-                        "required": [
-                          "x",
-                          "y"
-                        ],
+                        "required": ["x", "y"],
                         "properties": {
                           "x": {
                             "type": "number"
@@ -1649,10 +1448,7 @@
                       },
                       "playlist": {
                         "type": "object",
-                        "required": [
-                          "x",
-                          "y"
-                        ],
+                        "required": ["x", "y"],
                         "properties": {
                           "x": {
                             "type": "number"
@@ -1664,10 +1460,7 @@
                       },
                       "equalizer": {
                         "type": "object",
-                        "required": [
-                          "x",
-                          "y"
-                        ],
+                        "required": ["x", "y"],
                         "properties": {
                           "x": {
                             "type": "number"
@@ -1679,10 +1472,7 @@
                       },
                       "milkdrop": {
                         "type": "object",
-                        "required": [
-                          "x",
-                          "y"
-                        ],
+                        "required": ["x", "y"],
                         "properties": {
                           "x": {
                             "type": "number"
@@ -1706,10 +1496,7 @@
         "properties": {
           "app": {
             "type": "string",
-            "enum": [
-              "ws4kp",
-              "retro"
-            ]
+            "enum": ["ws4kp", "retro"]
           },
           "location": {
             "type": "string"
@@ -1725,23 +1512,11 @@
           },
           "interval": {
             "type": "number",
-            "enum": [
-              1,
-              5,
-              10,
-              15,
-              30
-            ]
+            "enum": [1, 5, 10, 15, 30]
           },
           "intervalMinutes": {
             "type": "number",
-            "enum": [
-              1,
-              5,
-              10,
-              15,
-              30
-            ]
+            "enum": [1, 5, 10, 15, 30]
           }
         }
       },

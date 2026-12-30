@@ -45,7 +45,6 @@ import { applyUrlBootstrap } from './bootstrap';
 import {
   applyLayoutDefinition,
   applyLayoutPreset,
-  layoutCatalogs,
   type ApplyLayoutDeps,
 } from './apply-layout';
 import {
@@ -57,19 +56,15 @@ import {
   BOOLEAN_SCHEMA,
   BOUNDS_SCHEMA,
   buildCapabilities,
-  layoutDefinitionSchema,
+  capabilityCatalogs,
+  createCapabilitySchemas,
+  featureCatalogs,
   NUMBER_SCHEMA,
-  POP_UP_ID_SCHEMA,
-  PRESET_NAME_SCHEMA,
-  STATION_SLUG_SCHEMA,
   STRING_SCHEMA,
-  SURFER_INTERVAL_SCHEMA,
-  WEATHER_APP_ID_SCHEMA,
-  WINAMP_LAYOUT_SCHEMA,
-  WINAMP_WINDOW_ID_SCHEMA,
-  WINDOW_ID_SCHEMA,
   type ActionDescriptor,
+  type CapabilityCatalogs,
   type CapabilityManifest,
+  type CapabilitySchemas,
   type JsonSchema,
 } from './capabilities';
 import {
@@ -101,6 +96,7 @@ export class AutomationService implements OnDestroy {
     (args: readonly unknown[]) => unknown
   >();
   private readonly descriptors = new Map<string, ActionDescriptor>();
+  private readonly capabilityCatalogs: CapabilityCatalogs;
   private readonly api: X86AutomationApi;
 
   private readonly onCommand = (event: Event): void => {
@@ -153,7 +149,11 @@ export class AutomationService implements OnDestroy {
     private readonly stationLinks: StationLinkService,
     @Inject(URL_SURFACE) private readonly url: StationLinkUrl,
   ) {
-    this.api = this.buildApi();
+    this.capabilityCatalogs = capabilityCatalogs(
+      this.features.features,
+      POP_UP_VIEWS,
+    );
+    this.api = this.buildApi(createCapabilitySchemas(this.capabilityCatalogs));
 
     window.x86 = this.api;
     window.addEventListener('x86:command', this.onCommand);
@@ -192,12 +192,12 @@ export class AutomationService implements OnDestroy {
     }
   }
 
-  private buildApi(): X86AutomationApi {
+  private buildApi(schemas: CapabilitySchemas): X86AutomationApi {
     const noArgs = (): [] => [];
     return {
       open: this.mutatingAction(
         'open',
-        argSchema([WINDOW_ID_SCHEMA, BOUNDS_SCHEMA], 1),
+        argSchema([schemas.WINDOW_ID, BOUNDS_SCHEMA], 1),
         (args): [id: string, bounds?: WindowBounds] => {
           const id = requireArgString(args, 0, 'open', 'Feature id');
           const bounds =
@@ -211,7 +211,7 @@ export class AutomationService implements OnDestroy {
       ),
       close: this.mutatingAction(
         'close',
-        argSchema([WINDOW_ID_SCHEMA]),
+        argSchema([schemas.WINDOW_ID]),
         (args): [id: string] => [
           requireArgString(args, 0, 'close', 'Feature id'),
         ],
@@ -222,7 +222,7 @@ export class AutomationService implements OnDestroy {
       ),
       hide: this.mutatingAction(
         'hide',
-        argSchema([WINDOW_ID_SCHEMA]),
+        argSchema([schemas.WINDOW_ID]),
         (args): [id: string] => [
           requireArgString(args, 0, 'hide', 'Feature id'),
         ],
@@ -233,7 +233,7 @@ export class AutomationService implements OnDestroy {
       ),
       show: this.mutatingAction(
         'show',
-        argSchema([WINDOW_ID_SCHEMA]),
+        argSchema([schemas.WINDOW_ID]),
         (args): [id: string] => [
           requireArgString(args, 0, 'show', 'Feature id'),
         ],
@@ -244,7 +244,7 @@ export class AutomationService implements OnDestroy {
       ),
       raise: this.mutatingAction(
         'raise',
-        argSchema([WINDOW_ID_SCHEMA]),
+        argSchema([schemas.WINDOW_ID]),
         (args): [id: string] => [
           requireArgString(args, 0, 'raise', 'Feature id'),
         ],
@@ -255,7 +255,7 @@ export class AutomationService implements OnDestroy {
       ),
       setBounds: this.mutatingAction(
         'setBounds',
-        argSchema([WINDOW_ID_SCHEMA, BOUNDS_SCHEMA]),
+        argSchema([schemas.WINDOW_ID, BOUNDS_SCHEMA]),
         (args): [id: string, bounds: WindowBounds] => [
           requireArgString(args, 0, 'setBounds', 'Feature id'),
           validateBounds(args[1], 'setBounds'),
@@ -270,7 +270,7 @@ export class AutomationService implements OnDestroy {
       ),
       openPopUp: this.mutatingAction(
         'openPopUp',
-        argSchema([POP_UP_ID_SCHEMA]),
+        argSchema([schemas.POP_UP_ID]),
         (args): [id: string] => [
           requireArgString(args, 0, 'openPopUp', 'Feature id'),
         ],
@@ -294,7 +294,7 @@ export class AutomationService implements OnDestroy {
       ),
       playRadio: this.mutatingAction(
         'playRadio',
-        argSchema([STATION_SLUG_SCHEMA], 0),
+        argSchema([schemas.STATION_SLUG], 0),
         (args): [slug?: string] => {
           const slug = optionalArgString(args, 0, 'playRadio', 'Station slug');
           return slug === undefined ? [] : [slug];
@@ -305,7 +305,7 @@ export class AutomationService implements OnDestroy {
       ),
       tuneStation: this.mutatingAction(
         'tuneStation',
-        argSchema([STATION_SLUG_SCHEMA]),
+        argSchema([schemas.STATION_SLUG]),
         (args): [slug: string] => [
           requireArgString(args, 0, 'tuneStation', 'Station slug'),
         ],
@@ -366,7 +366,7 @@ export class AutomationService implements OnDestroy {
       ),
       openWinampWindow: this.mutatingAction(
         'openWinampWindow',
-        argSchema([WINAMP_WINDOW_ID_SCHEMA]),
+        argSchema([schemas.WINAMP_WINDOW_ID]),
         (args): [id: WinampWindowId] => [validateWinampWindowId(args[0])],
         (id) => {
           this.winamp.openWinampWindow(id);
@@ -374,7 +374,7 @@ export class AutomationService implements OnDestroy {
       ),
       closeWinampWindow: this.mutatingAction(
         'closeWinampWindow',
-        argSchema([WINAMP_WINDOW_ID_SCHEMA]),
+        argSchema([schemas.WINAMP_WINDOW_ID]),
         (args): [id: WinampWindowId] => [validateWinampWindowId(args[0])],
         (id) => {
           this.winamp.closeWinampWindow(id);
@@ -382,7 +382,7 @@ export class AutomationService implements OnDestroy {
       ),
       setWinampLayout: this.mutatingAction(
         'setWinampLayout',
-        argSchema([WINAMP_LAYOUT_SCHEMA]),
+        argSchema([schemas.WINAMP_LAYOUT]),
         (args): [layout: WinampLayout] => [validateWinampLayout(args[0])],
         (layout) => {
           this.winamp.setWinampLayout(layout);
@@ -493,7 +493,7 @@ export class AutomationService implements OnDestroy {
         ),
         setInterval: this.mutatingAction(
           'surfer.setInterval',
-          argSchema([SURFER_INTERVAL_SCHEMA]),
+          argSchema([schemas.SURFER_INTERVAL]),
           (args): [minutes: number] => [
             requireArgNumber(args, 0, 'surfer.setInterval', 'minutes'),
           ],
@@ -516,7 +516,7 @@ export class AutomationService implements OnDestroy {
         ),
         setApp: this.mutatingAction(
           'weather.setApp',
-          argSchema([WEATHER_APP_ID_SCHEMA]),
+          argSchema([schemas.WEATHER_SOURCE_ID]),
           (args): [id: string] => [
             requireArgString(args, 0, 'weather.setApp', 'Weather source id'),
           ],
@@ -537,7 +537,7 @@ export class AutomationService implements OnDestroy {
       },
       applyPreset: this.mutatingAction(
         'applyPreset',
-        argSchema([PRESET_NAME_SCHEMA]),
+        argSchema([schemas.PRESET_NAME]),
         (args): [name: string] => [
           requireArgString(args, 0, 'applyPreset', 'preset name'),
         ],
@@ -547,9 +547,12 @@ export class AutomationService implements OnDestroy {
       ),
       applyLayout: this.mutatingAction(
         'applyLayout',
-        argSchema([layoutDefinitionSchema]),
+        argSchema([schemas.layoutDefinition]),
         (args): [definition: NormalizedLayoutDefinition] => [
-          parseLayoutDefinition(args[0], layoutCatalogs(this.features)),
+          parseLayoutDefinition(
+            args[0],
+            featureCatalogs(this.features.features),
+          ),
         ],
         (definition) => {
           applyLayoutDefinition(definition, this.applyLayoutDeps());
@@ -662,7 +665,10 @@ export class AutomationService implements OnDestroy {
   }
 
   private getCapabilities(): CapabilityManifest {
-    return buildCapabilities([...this.descriptors.values()]);
+    return buildCapabilities(
+      [...this.descriptors.values()],
+      this.capabilityCatalogs,
+    );
   }
 
   private applyLayoutDeps(): ApplyLayoutDeps {

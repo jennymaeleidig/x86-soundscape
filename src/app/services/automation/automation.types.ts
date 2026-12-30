@@ -24,7 +24,7 @@ export type {
   CapabilityManifest,
   ActionCapability,
   StationCapability,
-  WeatherAppCapability,
+  WeatherSourceCapability,
   JsonSchema,
 } from './capabilities';
 export type {
