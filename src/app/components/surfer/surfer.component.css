@@ -46,6 +46,18 @@
   cursor: not-allowed;
 }
 
+/*
+ * system.css .standard-dialog sizes to its text, so the Chicago 12 label
+ * stretches it wider than tall. Keep the manual button a square that tracks
+ * the Surfer width with a touch-friendly minimum.
+ */
+.surf-dialog {
+  display: grid;
+  place-items: center;
+  width: max(11.5cqw, 3rem);
+  height: max(11.5cqw, 3rem);
+}
+
 #surf-info-container {
   width: 50%;
   height: 4%;
