@@ -21,6 +21,20 @@ export function externalFeatureId(id: FeatureId): string {
   return FeatureId[id].toLowerCase();
 }
 
+/** Feature values that open a managed Window. */
+export const WINDOW_FEATURE_IDS: readonly FeatureId[] = [
+  FeatureId.About,
+  FeatureId.Announcements,
+  FeatureId.Visualizer,
+  FeatureId.Weather,
+];
+
+/** Feature values that have a Pop-up view. */
+export const POP_UP_FEATURE_IDS: readonly FeatureId[] = [
+  FeatureId.About,
+  FeatureId.Announcements,
+];
+
 /** How a Feature's Applet looks: the icon it shows and, when it has one, its tooltip. */
 export interface FeatureAppearance {
   icon: string;

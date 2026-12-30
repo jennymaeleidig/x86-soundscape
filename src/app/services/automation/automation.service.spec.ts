@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { Mock } from 'vitest';
 import {
   ApplicationRef,
@@ -37,6 +39,8 @@ interface AmbienceMock {
   togglePlayback: Mock;
   shuffle: Mock;
   toggle: Mock;
+  setMuted: Mock;
+  setVolume: Mock;
   volumeUp: Mock;
   volumeDown: Mock;
 }
@@ -75,6 +79,8 @@ function ambienceMock(): AmbienceMock {
     togglePlayback: vi.fn(),
     shuffle: vi.fn(),
     toggle: vi.fn(),
+    setMuted: vi.fn(),
+    setVolume: vi.fn(),
     volumeUp: vi.fn(),
     volumeDown: vi.fn(),
   };
@@ -113,6 +119,7 @@ function winampMock() {
     play: vi.fn(),
     pause: vi.fn(),
     stop: vi.fn(),
+    togglePlayback: vi.fn(),
     next: vi.fn(),
     prev: vi.fn(),
     scrollPlaylist: vi.fn(),
@@ -1924,5 +1931,618 @@ describe('AutomationService applyPreset after a manual Window drag', () => {
       active: true,
       visible: true,
     });
+  });
+});
+
+describe('AutomationService declarative layouts and capability APIs', () => {
+  let desktop: HTMLDivElement;
+  let mount: Mock;
+  let winamp: ReturnType<typeof winampMock>;
+  let ambience: AmbienceMock;
+
+  beforeEach(() => {
+    const fixture = setupAutomationFixture({
+      desktopRect: desktopRect(),
+      spyConsoleError: true,
+    });
+    ({ desktop, mount, winamp } = fixture);
+    ambience = fixture.ambience!;
+    TestBed.inject(AutomationService);
+  });
+
+  afterEach(() => cleanupAutomationFixture(desktop));
+
+  it('validates an entire applyLayout definition before mutating anything', async () => {
+    await becomeReady();
+    window.x86.open('about');
+    const before = window.x86.listWindows();
+    const mounts = mount.mock.calls.length;
+    vi.clearAllMocks();
+
+    const invalid: unknown[] = [
+      null,
+      { unknownField: true },
+      { windows: 'not-an-array' },
+      { windows: [{ id: 'nope' }] },
+      { windows: [{ id: 'webamp' }] },
+      { windows: [{ id: 'about', state: 'bogus' }] },
+      { windows: [{ id: 'about', bounds: { x: 'bad' } }] },
+      { windows: [{ id: 'about' }, { id: 'about' }] },
+      { winamp: { windows: { bogus: true } } },
+      { winamp: { windows: { main: 'yes' } } },
+      { winamp: { layout: 'bogus' } },
+      { winamp: { layout: 'top-left', positions: 'center' } },
+      { weather: { app: 'nope' } },
+      { weather: { location: 5 } },
+      { surfer: { autoSurf: 'yes' } },
+      { surfer: { intervalMinutes: 2 } },
+      { surfer: { interval: 5, intervalMinutes: 10 } },
+      { ambience: { playing: 'yes' } },
+      { ambience: { muted: 1 } },
+      { ambience: { volume: Number.NaN } },
+    ];
+    for (const definition of invalid) {
+      expect(() => window.x86.applyLayout(definition as never)).toThrow();
+    }
+
+    expect(window.x86.listWindows()).toEqual(before);
+    expect(mount).not.toHaveBeenCalled();
+    expect(winamp.openWinampWindow).not.toHaveBeenCalled();
+    expect(winamp.closeWinampWindow).not.toHaveBeenCalled();
+    expect(winamp.setWinampLayout).not.toHaveBeenCalled();
+    expect(ambience.setMuted).not.toHaveBeenCalled();
+    expect(ambience.setVolume).not.toHaveBeenCalled();
+    expect(mounts).toBe(1);
+  });
+
+  it('distinguishes hiding, closing, showing, and opening managed Windows', async () => {
+    await becomeReady();
+    window.x86.open('about');
+    const mountsAfterAbout = mount.mock.calls.length;
+
+    window.x86.applyLayout({
+      windows: [
+        { id: 'about', state: 'hide' },
+        { id: 'weather', state: 'hidden' },
+      ],
+    });
+    expect(window.x86.listWindows()).toEqual([
+      {
+        id: 'about',
+        active: false,
+        visible: false,
+        bounds: { x: 0, y: 0, w: 0, h: 0 },
+      },
+    ]);
+    expect(mount).toHaveBeenCalledTimes(mountsAfterAbout);
+
+    window.x86.applyLayout({
+      windows: [{ id: 'weather', state: 'show' }],
+      unlistedWindows: 'keep',
+    });
+    expect(window.x86.listWindows().map((window) => window.id)).toEqual([
+      'about',
+    ]);
+    expect(mount).toHaveBeenCalledTimes(mountsAfterAbout);
+
+    window.x86.applyLayout({
+      windows: [
+        {
+          id: 'weather',
+          state: 'open',
+          bounds: { x: 10, y: 20, w: 30, h: 40 },
+        },
+      ],
+      unlistedWindows: 'keep',
+    });
+    expect(window.x86.listWindows()).toEqual([
+      {
+        id: 'about',
+        active: false,
+        visible: false,
+        bounds: { x: 0, y: 0, w: 0, h: 0 },
+      },
+      {
+        id: 'weather',
+        active: true,
+        visible: true,
+        bounds: { x: 10, y: 20, w: 30, h: 40 },
+      },
+    ]);
+    expect(mount).toHaveBeenCalledTimes(mountsAfterAbout + 1);
+
+    window.x86.applyLayout({
+      windows: [{ id: 'weather', state: 'close' }],
+      unlistedWindows: 'keep',
+    });
+    expect(window.x86.listWindows().map((window) => window.id)).toEqual([
+      'about',
+    ]);
+
+    window.x86.open('weather');
+    window.x86.applyLayout({
+      windows: [{ id: 'about', state: 'show' }],
+      unlistedWindows: 'keep',
+    });
+    expect(window.x86.listWindows().map((window) => window.id)).toEqual([
+      'weather',
+      'about',
+    ]);
+
+    window.x86.applyLayout({
+      windows: [{ id: 'about', state: 'close' }],
+    });
+    expect(window.x86.listWindows()).toEqual([]);
+  });
+
+  it('applies Winamp per-window open state and positions in one definition', async () => {
+    await becomeReady();
+    const positions = {
+      main: { x: 1, y: 2 },
+      playlist: { x: 3, y: 4 },
+      equalizer: { x: 5, y: 6 },
+      milkdrop: { x: 7, y: 8 },
+    };
+
+    window.x86.applyLayout({
+      winamp: {
+        windows: {
+          main: true,
+          playlist: true,
+          equalizer: false,
+          milkdrop: false,
+        },
+        layout: positions,
+      },
+    });
+
+    expect(winamp.openWinampWindow.mock.calls).toEqual([
+      ['main'],
+      ['playlist'],
+    ]);
+    expect(winamp.closeWinampWindow.mock.calls).toEqual([
+      ['equalizer'],
+      ['milkdrop'],
+    ]);
+    expect(winamp.setWinampLayout).toHaveBeenLastCalledWith(positions);
+
+    window.x86.applyLayout({ winamp: { positions: 'top-left' } });
+    expect(winamp.setWinampLayout).toHaveBeenLastCalledWith('top-left');
+  });
+
+  it('queues applyLayout and the new absolute and toggle actions before ready', async () => {
+    window.x86.applyLayout({
+      windows: [
+        { id: 'about', state: 'open', bounds: { x: 1, y: 2, w: 3, h: 4 } },
+      ],
+      winamp: { windows: { main: true }, layout: 'top-left' },
+    });
+    command('applyLayout', [
+      {
+        windows: [{ id: 'weather', state: 'open' }],
+        unlistedWindows: 'keep',
+      },
+    ]);
+    window.x86.togglePlayback();
+    command('ambience.setMuted', [true]);
+    command('ambience.setVolume', [0.25]);
+
+    expect(window.x86.listWindows()).toEqual([]);
+    expect(winamp.openWinampWindow).not.toHaveBeenCalled();
+    expect(winamp.togglePlayback).not.toHaveBeenCalled();
+    expect(ambience.setMuted).not.toHaveBeenCalled();
+    expect(ambience.setVolume).not.toHaveBeenCalled();
+
+    await becomeReady();
+
+    expect(window.x86.listWindows().map((window) => window.id)).toEqual([
+      'about',
+      'weather',
+    ]);
+    expect(winamp.openWinampWindow).toHaveBeenCalledWith('main');
+    expect(winamp.setWinampLayout).toHaveBeenCalledWith('top-left');
+    expect(winamp.togglePlayback).toHaveBeenCalledOnce();
+    expect(ambience.setMuted).toHaveBeenCalledWith(true);
+    expect(ambience.setVolume).toHaveBeenCalledWith(0.25);
+  });
+
+  it('validates new actions through both direct calls and x86:command, including invoke', async () => {
+    await becomeReady();
+    const errors: { action: string; message: string }[] = [];
+    window.addEventListener('x86:error', (event) => {
+      errors.push((event as CustomEvent).detail);
+    });
+    expect(() => window.x86.ambience.setMuted('yes' as never)).toThrow(
+      /ambience\.setMuted: muted must be a boolean/,
+    );
+    expect(() => window.x86.ambience.setVolume('loud' as never)).toThrow(
+      /ambience\.setVolume: volume must be a number/,
+    );
+    expect(() => command('ambience.setMuted', ['yes'])).not.toThrow();
+    expect(() => command('ambience.setVolume', ['loud'])).not.toThrow();
+    expect(() => window.x86.invoke('doesNotExist')).toThrow(
+      /Unknown automation action "doesNotExist"/,
+    );
+    expect(() => window.x86.invoke('open', 'not-an-array' as never)).toThrow(
+      /invoke: args must be an array/,
+    );
+
+    expect(errors).toEqual([
+      {
+        action: 'ambience.setMuted',
+        message: 'ambience.setMuted: muted must be a boolean',
+      },
+      {
+        action: 'ambience.setVolume',
+        message: 'ambience.setVolume: volume must be a number',
+      },
+    ]);
+  });
+
+  it('provides whenReady and a registry-backed invoke', async () => {
+    const pending = window.x86.whenReady();
+    window.x86.invoke('open', ['about']);
+    expect(window.x86.listWindows()).toEqual([]);
+
+    await becomeReady();
+    const readyState = await pending;
+    expect(readyState.ready).toBe(true);
+    expect(window.x86.listWindows().map((window) => window.id)).toEqual([
+      'about',
+    ]);
+    expect(await window.x86.whenReady()).toEqual(window.x86.getState());
+    expect((window.x86.invoke('getState') as { ready: boolean }).ready).toBe(
+      true,
+    );
+    window.x86.invoke('ambience.setVolume', [0.7]);
+    expect(ambience.setVolume).toHaveBeenCalledWith(0.7);
+    expect(
+      JSON.parse(JSON.stringify(window.x86.invoke('ambience.state'))),
+    ).toEqual(window.x86.ambience.state());
+  });
+
+  it('exposes a complete capability manifest matching the live API and checked-in artifact', async () => {
+    await becomeReady();
+    const manifest = window.x86.getCapabilities();
+    const livePaths: string[] = [];
+    const walk = (value: Record<string, unknown>, prefix: string): void => {
+      for (const [key, member] of Object.entries(value)) {
+        const path = prefix ? `${prefix}.${key}` : key;
+        if (typeof member === 'function') {
+          livePaths.push(path);
+        } else if (member !== null && typeof member === 'object') {
+          walk(member as Record<string, unknown>, path);
+        }
+      }
+    };
+    walk(window.x86 as unknown as Record<string, unknown>, '');
+
+    expect(livePaths.sort()).toEqual(Object.keys(manifest.actions).sort());
+    expect(manifest.schemaVersion).toEqual(expect.any(String));
+    expect(manifest.apiVersion).toEqual(expect.any(String));
+    expect(manifest.catalogs.managedWindowIds).toEqual([
+      'about',
+      'announcements',
+      'visualizer',
+      'weather',
+    ]);
+    expect(manifest.catalogs.featureIds).toEqual(
+      expect.arrayContaining([
+        'about',
+        'announcements',
+        'visualizer',
+        'webamp',
+        'playradio',
+        'ambience',
+        'weather',
+      ]),
+    );
+    expect(manifest.catalogs.popUpIds).toEqual(['about', 'announcements']);
+    expect(manifest.catalogs.winampWindowIds).toEqual([
+      'main',
+      'playlist',
+      'equalizer',
+      'milkdrop',
+    ]);
+    expect([...manifest.catalogs.presets].sort()).toEqual([
+      'compact',
+      'default',
+      'split',
+    ]);
+    expect(manifest.catalogs.stations.map((station) => station.slug)).toEqual(
+      Stations.stations.map((station) => station.slug),
+    );
+    expect(manifest.catalogs.stations[0]).toEqual({
+      slug: Stations.stations[0].slug,
+      artist: Stations.stations[0].metaData?.artist ?? null,
+      title: Stations.stations[0].metaData?.title ?? null,
+    });
+    expect([...manifest.catalogs.weatherAppIds].sort()).toEqual([
+      'retro',
+      'ws4kp',
+    ]);
+    expect(manifest.catalogs.weatherApps).toEqual([
+      {
+        id: 'ws4kp',
+        displayName: 'WeatherStar 4000+',
+        acceptsLocationParam: true,
+      },
+      {
+        id: 'retro',
+        displayName: 'RetroCast',
+        acceptsLocationParam: false,
+      },
+    ]);
+    expect(manifest.catalogs.surferIntervals).toEqual([1, 5, 10, 15, 30]);
+    expect(manifest.layoutDefinitionSchema).toMatchObject({
+      type: 'object',
+      properties: expect.objectContaining({
+        windows: expect.any(Object),
+        winamp: expect.any(Object),
+        weather: expect.any(Object),
+        surfer: expect.any(Object),
+        ambience: expect.any(Object),
+      }),
+    });
+    for (const path of [
+      'scrollPlaylist',
+      'setPlaylistScroll',
+      'togglePlayback',
+      'applyLayout',
+      'whenReady',
+      'invoke',
+      'getCapabilities',
+      'ambience.setMuted',
+      'ambience.setVolume',
+    ]) {
+      expect(manifest.actions[path]).toBeDefined();
+      expect(manifest.actions[path].args).toMatchObject({
+        type: 'array',
+        prefixItems: expect.any(Array),
+      });
+    }
+
+    const artifactPath = resolve(
+      process.cwd(),
+      'src/assets/automation-capabilities.json',
+    );
+    if (process.env['UPDATE_CAPABILITIES'] === '1') {
+      writeFileSync(artifactPath, `${JSON.stringify(manifest, null, 2)}\n`);
+    }
+    expect(JSON.parse(readFileSync(artifactPath, 'utf8'))).toEqual(manifest);
+  });
+});
+
+describe('AutomationService full layout reconciliation', () => {
+  let desktop: HTMLDivElement;
+  let winamp: ReturnType<typeof winampMock>;
+  let ambience: AmbienceMock;
+  let surfer: SurferMock;
+  let weather: WeatherMock;
+  let winampWindows: ReturnType<typeof defaultWinampWindows>;
+  let ambienceState: {
+    sound: { path: string; name: string; creator: string } | null;
+    volume: number;
+    muted: boolean;
+    playing: boolean;
+  };
+  let surferState: { autoSurf: boolean; intervalMinutes: number };
+  let weatherState: { app: string; location: string };
+
+  beforeEach(() => {
+    winamp = winampMock();
+    ambience = ambienceMock();
+    surfer = surferMock();
+    weather = weatherMock();
+    winampWindows = defaultWinampWindows();
+    ambienceState = {
+      sound: null,
+      volume: 0.5,
+      muted: false,
+      playing: false,
+    };
+    surferState = { autoSurf: false, intervalMinutes: 5 };
+    weatherState = { app: 'ws4kp', location: 'Richmond, VA, USA' };
+
+    winamp.getState.mockImplementation(() => ({
+      playbackState: 'none',
+      currentStation: null,
+      selectedStation: null,
+      playlistScrollPosition: 0,
+      winampWindows,
+    }));
+    winamp.openWinampWindow.mockImplementation((id) => {
+      winampWindows[id as keyof typeof winampWindows].open = true;
+    });
+    winamp.closeWinampWindow.mockImplementation((id) => {
+      winampWindows[id as keyof typeof winampWindows].open = false;
+    });
+    winamp.setWinampLayout.mockImplementation((layout) => {
+      if (layout !== null && typeof layout === 'object') {
+        for (const [id, rawPoint] of Object.entries(layout)) {
+          const point = rawPoint as { x: number; y: number };
+          winampWindows[id as keyof typeof winampWindows].position = {
+            x: point.x,
+            y: point.y,
+          };
+        }
+      }
+    });
+    ambience.state.mockImplementation(() => ambienceState);
+    ambience.play.mockImplementation(() => {
+      ambienceState = {
+        ...ambienceState,
+        playing: true,
+        sound: ambienceState.sound ?? {
+          path: 'assets/sound.mp3',
+          name: 'Sound',
+          creator: 'Creator',
+        },
+      };
+    });
+    ambience.stop.mockImplementation(() => {
+      ambienceState = { ...ambienceState, playing: false };
+    });
+    ambience.setMuted.mockImplementation((muted: boolean) => {
+      ambienceState = { ...ambienceState, muted };
+    });
+    ambience.setVolume.mockImplementation((volume: number) => {
+      const level = Math.min(1, Math.max(0.1, Math.round(volume * 100) / 100));
+      ambienceState = { ...ambienceState, volume: level };
+    });
+    surfer.autoSurf.mockImplementation(() => surferState.autoSurf);
+    surfer.intervalMinutes.mockImplementation(
+      () => surferState.intervalMinutes,
+    );
+    surfer.setAutoSurf.mockImplementation((autoSurf: boolean) => {
+      surferState = { ...surferState, autoSurf };
+    });
+    surfer.setInterval.mockImplementation((minutes: number) => {
+      surferState = { ...surferState, intervalMinutes: minutes };
+    });
+    weather.activeAppId.mockImplementation(() => weatherState.app);
+    weather.location.mockImplementation(() => weatherState.location);
+    weather.setActiveApp.mockImplementation((app: string) => {
+      weatherState = { ...weatherState, app };
+    });
+    weather.updateLocation.mockImplementation((location: string) => {
+      if (weatherState.app === 'ws4kp') {
+        weatherState = { ...weatherState, location };
+      }
+    });
+
+    desktop = setupAutomationFixture({
+      desktopRect: desktopRect(),
+      spyConsoleError: true,
+      winamp,
+      ambience,
+      surfer,
+      weather,
+    }).desktop;
+    TestBed.inject(AutomationService);
+  });
+
+  afterEach(() => cleanupAutomationFixture(desktop));
+
+  it('converges to the same state from differing starts and on repeated application', async () => {
+    await becomeReady();
+    const definition = {
+      windows: [
+        { id: 'about', state: 'hide' as const },
+        {
+          id: 'visualizer',
+          state: 'open' as const,
+          bounds: { x: 100, y: 50, w: 400, h: 300 },
+        },
+        {
+          id: 'weather',
+          state: 'open' as const,
+          bounds: { x: 600, y: 20, w: 320, h: 260 },
+        },
+      ],
+      winamp: {
+        windows: {
+          main: true,
+          playlist: true,
+          equalizer: false,
+          milkdrop: false,
+        },
+        layout: {
+          main: { x: 10, y: 20 },
+          playlist: { x: 30, y: 40 },
+          equalizer: { x: 50, y: 60 },
+          milkdrop: { x: 70, y: 80 },
+        },
+      },
+      weather: { app: 'ws4kp', location: 'Seattle, WA, USA' },
+      surfer: { autoSurf: true, intervalMinutes: 15 },
+      ambience: { playing: true, muted: false, volume: 0.25 },
+    };
+
+    window.x86.open('about');
+    window.x86.open('announcements');
+    window.x86.open('visualizer');
+    window.x86.hide('visualizer');
+    winamp.openWinampWindow('equalizer');
+    winamp.openWinampWindow('milkdrop');
+    weatherState = { app: 'retro', location: 'Old Place' };
+    surferState = { autoSurf: false, intervalMinutes: 5 };
+    ambienceState = {
+      sound: { path: 'assets/held.mp3', name: 'Held', creator: 'C' },
+      volume: 0.9,
+      muted: true,
+      playing: false,
+    };
+
+    window.x86.applyLayout(definition);
+    const first = JSON.parse(JSON.stringify(window.x86.getState()));
+
+    expect(first.windows).toEqual([
+      {
+        id: 'about',
+        active: false,
+        visible: false,
+        bounds: { x: 0, y: 0, w: 0, h: 0 },
+      },
+      {
+        id: 'visualizer',
+        active: false,
+        visible: true,
+        bounds: { x: 100, y: 50, w: 400, h: 300 },
+      },
+      {
+        id: 'weather',
+        active: true,
+        visible: true,
+        bounds: { x: 600, y: 20, w: 320, h: 260 },
+      },
+    ]);
+    expect(first.winampWindows.main).toMatchObject({
+      open: true,
+      position: { x: 10, y: 20 },
+    });
+    expect(first.winampWindows.playlist.open).toBe(true);
+    expect(first.winampWindows.equalizer.open).toBe(false);
+    expect(first.winampWindows.milkdrop.open).toBe(false);
+    expect(first.weather).toEqual({
+      app: 'ws4kp',
+      location: 'Seattle, WA, USA',
+    });
+    expect(first.surfer).toMatchObject({
+      autoSurf: true,
+      intervalMinutes: 15,
+    });
+    expect(first.ambience).toMatchObject({
+      playing: true,
+      muted: false,
+      volume: 0.25,
+    });
+
+    window.x86.close('about');
+    window.x86.close('visualizer');
+    window.x86.close('weather');
+    window.x86.close('announcements');
+    window.x86.open('weather');
+    window.x86.open('about');
+    window.x86.open('visualizer');
+    window.x86.hide('weather');
+    window.x86.openWinampWindow('main');
+    window.x86.closeWinampWindow('playlist');
+    window.x86.openWinampWindow('equalizer');
+    window.x86.closeWinampWindow('milkdrop');
+    window.x86.weather.setApp('retro');
+    window.x86.surfer.setAutoSurf(false);
+    window.x86.surfer.setInterval(30);
+    window.x86.ambience.stop();
+    window.x86.ambience.setMuted(true);
+    window.x86.ambience.setVolume(0.9);
+
+    window.x86.applyLayout(definition);
+    const second = JSON.parse(JSON.stringify(window.x86.getState()));
+    expect(second).toEqual(first);
+
+    window.x86.applyLayout(definition);
+    const third = JSON.parse(JSON.stringify(window.x86.getState()));
+    expect(third).toEqual(first);
   });
 });

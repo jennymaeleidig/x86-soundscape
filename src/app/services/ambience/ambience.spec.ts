@@ -124,10 +124,7 @@ describe('AmbienceService', () => {
   });
 
   it('7. stop keeps the Sound, play resumes it from the beginning, and shuffle is the only thing that replaces it', () => {
-    vi
-      .spyOn(Math, 'random')
-      .mockReturnValueOnce(0)
-      .mockReturnValueOnce(0.999);
+    vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.999);
 
     service.shuffle();
     const held = service.state().sound;
@@ -176,5 +173,43 @@ describe('AmbienceService', () => {
     service.togglePlayback();
     expect(service.state()).toMatchObject({ playing: true, sound: held });
     expect(FakeAudio.last.src).toBe(held?.path);
+  });
+
+  it('10. setMuted sets only the mute flag and setVolume clamps and rounds absolutely', () => {
+    service.shuffle();
+    expect(service.state().playing).toBe(true);
+
+    service.setMuted(true);
+    expect(service.state()).toMatchObject({ muted: true, playing: true });
+    expect(FakeAudio.last.volume).toBe(0);
+    service.setMuted(true);
+    expect(service.state().muted).toBe(true);
+    service.setMuted(false);
+    expect(service.state()).toMatchObject({ muted: false, playing: true });
+    expect(FakeAudio.last.volume).toBe(0.5);
+
+    service.setVolume(0.876);
+    expect(service.state().volume).toBe(0.88);
+    expect(FakeAudio.last.volume).toBe(0.88);
+    service.setVolume(0);
+    expect(service.state().volume).toBe(0.1);
+    service.setVolume(5);
+    expect(service.state().volume).toBe(1);
+
+    service.setMuted(true);
+    service.setVolume(0.4);
+    expect(service.state()).toMatchObject({ muted: true, volume: 0.4 });
+    expect(FakeAudio.last.volume).toBe(0);
+  });
+
+  it('11. setMuted does not start playback and rejects invalid absolute input', () => {
+    service.setMuted(true);
+    expect(service.state()).toMatchObject({
+      sound: null,
+      muted: true,
+      playing: false,
+    });
+    expect(() => service.setMuted('yes' as never)).toThrow(/boolean/);
+    expect(() => service.setVolume(Number.NaN)).toThrow(/finite number/);
   });
 });

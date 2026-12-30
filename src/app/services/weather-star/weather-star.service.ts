@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
-import { RETRO, WS4KP } from './weather-sources';
+import { RETRO, WEATHER_SOURCES, WS4KP } from './weather-sources';
 import type { WeatherSource } from './weather-source.types';
 
 export const DEFAULT_WEATHER_APP = 'ws4kp';
@@ -10,7 +10,7 @@ export const DEFAULT_WEATHER_LOCATION = 'Richmond, VA, USA';
 export class WeatherStarService {
   private readonly sanitizer = inject(DomSanitizer);
 
-  private readonly apps: WeatherSource[] = [WS4KP, RETRO];
+  private readonly apps: readonly WeatherSource[] = WEATHER_SOURCES;
 
   readonly activeAppId = signal(DEFAULT_WEATHER_APP);
   readonly location = signal(DEFAULT_WEATHER_LOCATION);

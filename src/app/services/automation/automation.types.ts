@@ -9,6 +9,8 @@ import type {
   WinampWindowsState,
 } from '../winamp/layout';
 import type { WindowBounds, WindowSnapshot } from '../window/window.bounds';
+import type { LayoutDefinition } from './layout-definition';
+import type { CapabilityManifest } from './capabilities';
 
 export type { WindowBounds, WindowSnapshot };
 export type {
@@ -17,6 +19,25 @@ export type {
   WinampWindowState,
   WinampWindowsState,
 };
+export type {
+  CapabilityCatalogs,
+  CapabilityManifest,
+  ActionCapability,
+  StationCapability,
+  WeatherAppCapability,
+  JsonSchema,
+} from './capabilities';
+export type {
+  LayoutAmbienceDefinition,
+  LayoutDefinition,
+  LayoutSurferDefinition,
+  LayoutWeatherDefinition,
+  LayoutWindowDefinition,
+  LayoutWindowState,
+  LayoutWindowStateInput,
+  LayoutWinampDefinition,
+  LayoutWinampInput,
+} from './layout-definition';
 
 export interface RadioState {
   playbackState: PlaybackState;
@@ -62,6 +83,8 @@ export interface AmbienceAutomationApi {
   toggle(): void;
   shuffle(): void;
   mute(): void;
+  setMuted(muted: boolean): void;
+  setVolume(volume: number): void;
   volumeUp(): void;
   volumeDown(): void;
   state(): AmbienceStateSnapshot;
@@ -97,6 +120,7 @@ export interface X86AutomationApi {
   play(): void;
   pause(): void;
   stop(): void;
+  togglePlayback(): void;
   next(): void;
   prev(): void;
   scrollPlaylist(delta: number): void;
@@ -109,7 +133,14 @@ export interface X86AutomationApi {
   surfer: SurferAutomationApi;
   weather: WeatherAutomationApi;
   applyPreset(name: string): void;
+  applyLayout(definition: LayoutDefinition): void;
   getState(): AutomationState;
+  /** Resolves with the ready snapshot, or waits until the app is ready. */
+  whenReady(): Promise<AutomationState>;
+  /** Invokes any manifest action path with positional arguments. */
+  invoke(action: string, args?: unknown[]): unknown;
+  /** A stable, JSON-serializable description of the automation surface. */
+  getCapabilities(): CapabilityManifest;
 }
 
 /** Detail of an x86:command CustomEvent. */

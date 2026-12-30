@@ -93,6 +93,25 @@ export class AmbienceService {
     }
   }
 
+  /** Sets the mute flag without changing whether playback is running. */
+  setMuted(muted: boolean): void {
+    if (typeof muted !== 'boolean') {
+      throw new Error('setMuted: muted must be a boolean');
+    }
+    if (this.currentState().muted === muted) return;
+    this.publish({ muted });
+  }
+
+  /** Sets the absolute level, rounded and clamped to the supported range. */
+  setVolume(volume: number): void {
+    if (typeof volume !== 'number' || !Number.isFinite(volume)) {
+      throw new Error('setVolume: volume must be a finite number');
+    }
+    const level = this.clampedLevel(volume);
+    if (this.currentState().volume === level) return;
+    this.publish({ volume: level });
+  }
+
   /** Clear the mute and raise one step: louder always produces sound. */
   volumeUp(): void {
     this.publish({

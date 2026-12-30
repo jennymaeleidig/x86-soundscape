@@ -1031,3 +1031,43 @@ describe('WinampService window layout', () => {
     expect(engine.actions).toEqual([]);
   });
 });
+
+describe('WinampService togglePlayback', () => {
+  let service: WinampService;
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/');
+    engine = new FakeEngine();
+    mediaSession = new FakeMediaSession();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: WEBAMP_ENGINE, useValue: engine },
+        { provide: NowPlayingTransport, useValue: new FakeTransport() },
+        { provide: MEDIA_SESSION, useValue: mediaSession },
+      ],
+    });
+    service = TestBed.inject(WinampService);
+  });
+
+  it('pauses when playing and resumes with play semantics otherwise', () => {
+    engine.emitTrack(Stations.stations[0].url);
+    engine.status = 'PLAYING';
+    service.togglePlayback();
+    expect(engine.calls).toEqual(['pause']);
+
+    engine.status = 'PAUSED';
+    service.togglePlayback();
+    expect(engine.calls).toEqual(['pause', 'play']);
+
+    engine.status = 'PLAYING';
+    service.togglePlayback();
+    expect(engine.calls).toEqual(['pause', 'play', 'pause']);
+  });
+
+  it('toggles from stopped using guarded play instead of pausing', () => {
+    engine.emitTrack(Stations.stations[0].url);
+    engine.status = 'STOPPED';
+    service.togglePlayback();
+    expect(engine.calls).toEqual(['play']);
+  });
+});

@@ -30,3 +30,6 @@ export const RETRO: WeatherSource = {
   acceptsLocationParam: false,
   buildUrl: (): string => 'https://weather.com/retro/',
 };
+
+/** The Weather sources in the app's catalog order. */
+export const WEATHER_SOURCES: readonly WeatherSource[] = [WS4KP, RETRO];

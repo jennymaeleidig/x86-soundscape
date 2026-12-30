@@ -239,6 +239,15 @@ export class WinampService implements OnDestroy {
     }
   }
 
+  /** One atomic pad action: playing pauses, every other state plays/resumes. */
+  togglePlayback() {
+    if (this.webamp.getPlayerMediaStatus() === 'PLAYING') {
+      this.pause();
+    } else {
+      this.play();
+    }
+  }
+
   prev() {
     this.webamp.previousTrack();
   }
