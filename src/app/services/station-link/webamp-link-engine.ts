@@ -1,6 +1,9 @@
 import type { Action, AppState } from 'webamp';
 import type { Station } from '../../data/stations';
 import {
+  clampPlaylistScrollOffset,
+  maxPlaylistScrollOffset,
+  playlistScrollOffsetForPosition,
   playlistScrollPositionForOffset,
   visiblePlaylistRows,
 } from '../winamp/playlist-scroll';
@@ -264,21 +267,19 @@ export function webampLinkEngine(
       const playlistWindow = state.windows.genWindows['playlist'];
       const sizeY = playlistWindow ? playlistWindow.size[1] : 0;
       const visible = visiblePlaylistRows(sizeY);
-      const overflow = Math.max(0, trackCount - visible);
+      const overflow = maxPlaylistScrollOffset(trackCount, sizeY);
       if (overflow === 0) {
         return;
       }
-      const offset = Math.min(
-        overflow,
-        Math.max(
-          0,
-          Math.round((state.display.playlistScrollPosition / 100) * overflow),
-        ),
+      const offset = playlistScrollOffsetForPosition(
+        state.display.playlistScrollPosition,
+        trackCount,
+        sizeY,
       );
       if (index >= offset && index < offset + visible) {
         return;
       }
-      const targetOffset = Math.min(overflow, Math.max(0, index));
+      const targetOffset = clampPlaylistScrollOffset(index, trackCount, sizeY);
       webamp.store.dispatch({
         type: 'SET_PLAYLIST_SCROLL_POSITION',
         position: playlistScrollPositionForOffset(

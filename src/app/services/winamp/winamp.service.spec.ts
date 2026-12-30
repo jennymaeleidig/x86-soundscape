@@ -10,6 +10,7 @@ import { NowPlayingService } from '../now-playing/now-playing.service';
 import { NowPlayingTransport } from '../now-playing/transport';
 import { WEBAMP_ENGINE, WinampService } from './winamp.service';
 import { EngineTrack } from './tune-gate';
+import { visiblePlaylistRows } from './playlist-scroll';
 import type { EnginePlaybackStatus } from './playback-state';
 
 /**
@@ -417,7 +418,7 @@ describe('WinampService transport commands', () => {
   });
 
   it('sets the top visible row and clamps to the reachable range', () => {
-    const maxOffset = Stations.stations.length - 4;
+    const maxOffset = Stations.stations.length - visiblePlaylistRows(0);
     service.setPlaylistScroll(5);
     expect(engine.store.getState().display.playlistScrollPosition).toBeCloseTo(
       (5 / maxOffset) * 100,
@@ -438,7 +439,7 @@ describe('WinampService transport commands', () => {
     expect(service.getState().playlistScrollPosition).toBe(3);
     service.scrollPlaylist(-10);
     expect(service.getState().playlistScrollPosition).toBe(0);
-    const maxOffset = Stations.stations.length - 4;
+    const maxOffset = Stations.stations.length - visiblePlaylistRows(0);
     service.setPlaylistScroll(maxOffset - 2);
     service.scrollPlaylist(10);
     expect(service.getState().playlistScrollPosition).toBe(maxOffset);

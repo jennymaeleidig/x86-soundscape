@@ -46,5 +46,9 @@ export function playlistScrollOffsetForPosition(
 ): number {
   const max = maxPlaylistScrollOffset(trackCount, sizeY);
   if (max === 0) return 0;
-  return Math.min(max, Math.max(0, Math.round((position / 100) * max)));
+  return clampPlaylistScrollOffset(
+    Math.round((position / 100) * max),
+    trackCount,
+    sizeY,
+  );
 }

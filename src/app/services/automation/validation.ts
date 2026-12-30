@@ -67,10 +67,10 @@ export function requireArgInteger(
   label: string,
 ): number {
   const value = args[index];
-  if (!Number.isInteger(value)) {
+  if (typeof value !== 'number' || !Number.isInteger(value)) {
     throw new Error(`${action}: ${label} must be an integer`);
   }
-  return value as number;
+  return value;
 }
 
 export function requireArgBoolean(
