@@ -1,0 +1,1540 @@
+{
+  "schemaVersion": "1.0",
+  "apiVersion": "1.1",
+  "actions": {
+    "ambience.mute": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      }
+    },
+    "ambience.play": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      }
+    },
+    "ambience.setMuted": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "boolean"
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1,
+        "items": false
+      }
+    },
+    "ambience.setVolume": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "number"
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1,
+        "items": false
+      }
+    },
+    "ambience.shuffle": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      }
+    },
+    "ambience.state": {
+      "mutating": false,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      }
+    },
+    "ambience.stop": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      }
+    },
+    "ambience.toggle": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      }
+    },
+    "ambience.volumeDown": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      }
+    },
+    "ambience.volumeUp": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      }
+    },
+    "applyLayout": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "windows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["id"],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "enum": [
+                        "about",
+                        "announcements",
+                        "visualizer",
+                        "weather"
+                      ]
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "close",
+                        "closed",
+                        "show",
+                        "shown",
+                        "hide",
+                        "hidden"
+                      ]
+                    },
+                    "action": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "close",
+                        "closed",
+                        "show",
+                        "shown",
+                        "hide",
+                        "hidden"
+                      ]
+                    },
+                    "bounds": {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "number"
+                        },
+                        "y": {
+                          "type": "number"
+                        },
+                        "w": {
+                          "type": "number"
+                        },
+                        "h": {
+                          "type": "number"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "unlistedWindows": {
+                "type": "string",
+                "enum": ["close", "keep"]
+              },
+              "winamp": {
+                "anyOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": ["top-left", "center"]
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "main": {
+                            "type": "object",
+                            "required": ["x", "y"],
+                            "properties": {
+                              "x": {
+                                "type": "number"
+                              },
+                              "y": {
+                                "type": "number"
+                              }
+                            }
+                          },
+                          "playlist": {
+                            "type": "object",
+                            "required": ["x", "y"],
+                            "properties": {
+                              "x": {
+                                "type": "number"
+                              },
+                              "y": {
+                                "type": "number"
+                              }
+                            }
+                          },
+                          "equalizer": {
+                            "type": "object",
+                            "required": ["x", "y"],
+                            "properties": {
+                              "x": {
+                                "type": "number"
+                              },
+                              "y": {
+                                "type": "number"
+                              }
+                            }
+                          },
+                          "milkdrop": {
+                            "type": "object",
+                            "required": ["x", "y"],
+                            "properties": {
+                              "x": {
+                                "type": "number"
+                              },
+                              "y": {
+                                "type": "number"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "windows": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "main": {
+                            "type": "boolean"
+                          },
+                          "playlist": {
+                            "type": "boolean"
+                          },
+                          "equalizer": {
+                            "type": "boolean"
+                          },
+                          "milkdrop": {
+                            "type": "boolean"
+                          }
+                        }
+                      },
+                      "layout": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": ["top-left", "center"]
+                          },
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "main": {
+                                "type": "object",
+                                "required": ["x", "y"],
+                                "properties": {
+                                  "x": {
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "type": "number"
+                                  }
+                                }
+                              },
+                              "playlist": {
+                                "type": "object",
+                                "required": ["x", "y"],
+                                "properties": {
+                                  "x": {
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "type": "number"
+                                  }
+                                }
+                              },
+                              "equalizer": {
+                                "type": "object",
+                                "required": ["x", "y"],
+                                "properties": {
+                                  "x": {
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "type": "number"
+                                  }
+                                }
+                              },
+                              "milkdrop": {
+                                "type": "object",
+                                "required": ["x", "y"],
+                                "properties": {
+                                  "x": {
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "type": "number"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "positions": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": ["top-left", "center"]
+                          },
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "main": {
+                                "type": "object",
+                                "required": ["x", "y"],
+                                "properties": {
+                                  "x": {
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "type": "number"
+                                  }
+                                }
+                              },
+                              "playlist": {
+                                "type": "object",
+                                "required": ["x", "y"],
+                                "properties": {
+                                  "x": {
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "type": "number"
+                                  }
+                                }
+                              },
+                              "equalizer": {
+                                "type": "object",
+                                "required": ["x", "y"],
+                                "properties": {
+                                  "x": {
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "type": "number"
+                                  }
+                                }
+                              },
+                              "milkdrop": {
+                                "type": "object",
+                                "required": ["x", "y"],
+                                "properties": {
+                                  "x": {
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "type": "number"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              },
+              "weather": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "app": {
+                    "type": "string",
+                    "enum": ["ws4kp", "retro"]
+                  },
+                  "location": {
+                    "type": "string"
+                  }
+                }
+              },
+              "surfer": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "autoSurf": {
+                    "type": "boolean"
+                  },
+                  "interval": {
+                    "type": "number",
+                    "enum": [1, 5, 10, 15, 30]
+                  },
+                  "intervalMinutes": {
+                    "type": "number",
+                    "enum": [1, 5, 10, 15, 30]
+                  }
+                }
+              },
+              "ambience": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "playing": {
+                    "type": "boolean"
+                  },
+                  "muted": {
+                    "type": "boolean"
+                  },
+                  "volume": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1,
+        "items": false
+      },
+      "description": "Validate and apply one declarative layout definition."
+    },
+    "applyPreset": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "enum": ["default", "split", "compact"]
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1,
+        "items": false
+      }
+    },
+    "close": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "enum": ["about", "announcements", "visualizer", "weather"]
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1,
+        "items": false
+      }
+    },
+    "closePopUp": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      }
+    },
+    "closeWinampWindow": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "enum": ["main", "playlist", "equalizer", "milkdrop"]
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1,
+        "items": false
+      }
+    },
+    "getCapabilities": {
+      "mutating": false,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      },
+      "description": "A stable, JSON-serializable capability manifest."
+    },
+    "getState": {
+      "mutating": false,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      }
+    },
+    "hide": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "enum": ["about", "announcements", "visualizer", "weather"]
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1,
+        "items": false
+      }
+    },
+    "invoke": {
+      "mutating": false,
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "array"
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 2,
+        "items": false
+      },
+      "description": "Run any action path through the same registry as direct calls."
+    },
+    "listWindows": {
+      "mutating": false,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      }
+    },
+    "next": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      }
+    },
+    "open": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "enum": ["about", "announcements", "visualizer", "weather"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "w": {
+                "type": "number"
+              },
+              "h": {
+                "type": "number"
+              }
+            }
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 2,
+        "items": false
+      }
+    },
+    "openPopUp": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "enum": ["about", "announcements"]
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1,
+        "items": false
+      }
+    },
+    "openWinampWindow": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "enum": ["main", "playlist", "equalizer", "milkdrop"]
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1,
+        "items": false
+      }
+    },
+    "pause": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      }
+    },
+    "play": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      }
+    },
+    "playRadio": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "enum": [
+              "wrir-97-3fm-richmond-va",
+              "soundlink-satellaview",
+              "soma-fm-groove-salad",
+              "soma-fm-groove-salad-classic",
+              "locafm-ambient",
+              "soma-fm-vaporwaves",
+              "nightwave-plaza-online-vaporwave-radio",
+              "isekoi-radio-live",
+              "isekoi-radio-non-stop-ambient",
+              "isekoi-radio-chill-zone",
+              "nts-mixtapes-labyrinth",
+              "nts-mixtapes-field-recordings",
+              "nts-1-live",
+              "nts-2-live",
+              "9128-live",
+              "dinamo-fm-locodyno",
+              "dinamo-fm-sleep",
+              "underground-kollektiv-live",
+              "guias-sonoras-experimental-ambient",
+              "guias-sonoras-dom-fox-is-sleeping",
+              "modular-station-live",
+              "kosmik-dstroyer-soul-massage",
+              "kosmik-dstroyer-dnb-jungle",
+              "trip-radio-live",
+              "toriiya-birdhause"
+            ]
+          }
+        ],
+        "minItems": 0,
+        "maxItems": 1,
+        "items": false
+      }
+    },
+    "prev": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      }
+    },
+    "raise": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "enum": ["about", "announcements", "visualizer", "weather"]
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1,
+        "items": false
+      }
+    },
+    "reopenWinamp": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      }
+    },
+    "scrollPlaylist": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "integer"
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1,
+        "items": false
+      }
+    },
+    "setBounds": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "enum": ["about", "announcements", "visualizer", "weather"]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "w": {
+                "type": "number"
+              },
+              "h": {
+                "type": "number"
+              }
+            }
+          }
+        ],
+        "minItems": 2,
+        "maxItems": 2,
+        "items": false
+      }
+    },
+    "setPlaylistScroll": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "integer"
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1,
+        "items": false
+      }
+    },
+    "setWinampLayout": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["top-left", "center"]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "main": {
+                    "type": "object",
+                    "required": ["x", "y"],
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    }
+                  },
+                  "playlist": {
+                    "type": "object",
+                    "required": ["x", "y"],
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    }
+                  },
+                  "equalizer": {
+                    "type": "object",
+                    "required": ["x", "y"],
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    }
+                  },
+                  "milkdrop": {
+                    "type": "object",
+                    "required": ["x", "y"],
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1,
+        "items": false
+      }
+    },
+    "show": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "enum": ["about", "announcements", "visualizer", "weather"]
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1,
+        "items": false
+      }
+    },
+    "stop": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      }
+    },
+    "surfer.next": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      }
+    },
+    "surfer.setAutoSurf": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "boolean"
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1,
+        "items": false
+      }
+    },
+    "surfer.setInterval": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "number",
+            "enum": [1, 5, 10, 15, 30]
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1,
+        "items": false
+      }
+    },
+    "surfer.state": {
+      "mutating": false,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      }
+    },
+    "surfer.toggleAutoSurf": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      }
+    },
+    "togglePlayback": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      }
+    },
+    "tuneStation": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "enum": [
+              "wrir-97-3fm-richmond-va",
+              "soundlink-satellaview",
+              "soma-fm-groove-salad",
+              "soma-fm-groove-salad-classic",
+              "locafm-ambient",
+              "soma-fm-vaporwaves",
+              "nightwave-plaza-online-vaporwave-radio",
+              "isekoi-radio-live",
+              "isekoi-radio-non-stop-ambient",
+              "isekoi-radio-chill-zone",
+              "nts-mixtapes-labyrinth",
+              "nts-mixtapes-field-recordings",
+              "nts-1-live",
+              "nts-2-live",
+              "9128-live",
+              "dinamo-fm-locodyno",
+              "dinamo-fm-sleep",
+              "underground-kollektiv-live",
+              "guias-sonoras-experimental-ambient",
+              "guias-sonoras-dom-fox-is-sleeping",
+              "modular-station-live",
+              "kosmik-dstroyer-soul-massage",
+              "kosmik-dstroyer-dnb-jungle",
+              "trip-radio-live",
+              "toriiya-birdhause"
+            ]
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1,
+        "items": false
+      }
+    },
+    "weather.setApp": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "enum": ["ws4kp", "retro"]
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1,
+        "items": false
+      }
+    },
+    "weather.setLocation": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string"
+          }
+        ],
+        "minItems": 1,
+        "maxItems": 1,
+        "items": false
+      }
+    },
+    "weather.toggle": {
+      "mutating": true,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      }
+    },
+    "whenReady": {
+      "mutating": false,
+      "args": {
+        "type": "array",
+        "prefixItems": [],
+        "minItems": 0,
+        "maxItems": 0,
+        "items": false
+      },
+      "description": "Resolve with the ready snapshot, waiting until the app is ready."
+    }
+  },
+  "catalogs": {
+    "featureIds": [
+      "about",
+      "announcements",
+      "visualizer",
+      "webamp",
+      "playradio",
+      "ambience",
+      "weather"
+    ],
+    "managedWindowIds": ["about", "announcements", "visualizer", "weather"],
+    "popUpIds": ["about", "announcements"],
+    "winampWindowIds": ["main", "playlist", "equalizer", "milkdrop"],
+    "presets": ["default", "split", "compact"],
+    "stations": [
+      {
+        "slug": "wrir-97-3fm-richmond-va",
+        "artist": "WRIR 97.3FM",
+        "title": "Richmond, VA"
+      },
+      {
+        "slug": "soundlink-satellaview",
+        "artist": "SoundLink+",
+        "title": "Satellaview+"
+      },
+      {
+        "slug": "soma-fm-groove-salad",
+        "artist": "soma fm",
+        "title": "Groove Salad"
+      },
+      {
+        "slug": "soma-fm-groove-salad-classic",
+        "artist": "soma fm",
+        "title": "Groove Salad Classic"
+      },
+      {
+        "slug": "locafm-ambient",
+        "artist": "LOCAFM",
+        "title": "Ambient"
+      },
+      {
+        "slug": "soma-fm-vaporwaves",
+        "artist": "soma fm",
+        "title": "Vaporwaves"
+      },
+      {
+        "slug": "nightwave-plaza-online-vaporwave-radio",
+        "artist": "Nightwave Plaza",
+        "title": "Online Vaporwave Radio"
+      },
+      {
+        "slug": "isekoi-radio-live",
+        "artist": "Isekoi Radio",
+        "title": "live"
+      },
+      {
+        "slug": "isekoi-radio-non-stop-ambient",
+        "artist": "Isekoi Radio",
+        "title": "Non Stop Ambient"
+      },
+      {
+        "slug": "isekoi-radio-chill-zone",
+        "artist": "Isekoi Radio",
+        "title": "Chill Zone"
+      },
+      {
+        "slug": "nts-mixtapes-labyrinth",
+        "artist": "NTS Mixtapes",
+        "title": "Labyrinth"
+      },
+      {
+        "slug": "nts-mixtapes-field-recordings",
+        "artist": "NTS Mixtapes",
+        "title": "Field Recordings"
+      },
+      {
+        "slug": "nts-1-live",
+        "artist": "NTS 1",
+        "title": "live"
+      },
+      {
+        "slug": "nts-2-live",
+        "artist": "NTS 2",
+        "title": "live"
+      },
+      {
+        "slug": "9128-live",
+        "artist": "9128",
+        "title": "live"
+      },
+      {
+        "slug": "dinamo-fm-locodyno",
+        "artist": "dinamo.fm",
+        "title": "locodyno"
+      },
+      {
+        "slug": "dinamo-fm-sleep",
+        "artist": "dinamo.fm",
+        "title": "sleep"
+      },
+      {
+        "slug": "underground-kollektiv-live",
+        "artist": "Underground Kollektiv",
+        "title": "live"
+      },
+      {
+        "slug": "guias-sonoras-experimental-ambient",
+        "artist": "Guias Sonoras",
+        "title": "Experimental Ambient"
+      },
+      {
+        "slug": "guias-sonoras-dom-fox-is-sleeping",
+        "artist": "Guias Sonoras",
+        "title": "Dom Fox Is Sleeping"
+      },
+      {
+        "slug": "modular-station-live",
+        "artist": "Modular Station",
+        "title": "live"
+      },
+      {
+        "slug": "kosmik-dstroyer-soul-massage",
+        "artist": "KOSMIK DSTROYER",
+        "title": "SOUL MASSAGE"
+      },
+      {
+        "slug": "kosmik-dstroyer-dnb-jungle",
+        "artist": "KOSMIK DSTROYER",
+        "title": "DNB / JUNGLE"
+      },
+      {
+        "slug": "trip-radio-live",
+        "artist": "trip radio",
+        "title": "live"
+      },
+      {
+        "slug": "toriiya-birdhause",
+        "artist": "鳥家",
+        "title": "BirdHause"
+      }
+    ],
+    "weatherSources": [
+      {
+        "id": "ws4kp",
+        "displayName": "WeatherStar 4000+",
+        "acceptsLocationParam": true
+      },
+      {
+        "id": "retro",
+        "displayName": "RetroCast",
+        "acceptsLocationParam": false
+      }
+    ],
+    "weatherSourceIds": ["ws4kp", "retro"],
+    "surferIntervals": [1, 5, 10, 15, 30]
+  },
+  "layoutDefinitionSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "windows": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id"],
+          "properties": {
+            "id": {
+              "type": "string",
+              "enum": ["about", "announcements", "visualizer", "weather"]
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "open",
+                "close",
+                "closed",
+                "show",
+                "shown",
+                "hide",
+                "hidden"
+              ]
+            },
+            "action": {
+              "type": "string",
+              "enum": [
+                "open",
+                "close",
+                "closed",
+                "show",
+                "shown",
+                "hide",
+                "hidden"
+              ]
+            },
+            "bounds": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "w": {
+                  "type": "number"
+                },
+                "h": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        }
+      },
+      "unlistedWindows": {
+        "type": "string",
+        "enum": ["close", "keep"]
+      },
+      "winamp": {
+        "anyOf": [
+          {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["top-left", "center"]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "main": {
+                    "type": "object",
+                    "required": ["x", "y"],
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    }
+                  },
+                  "playlist": {
+                    "type": "object",
+                    "required": ["x", "y"],
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    }
+                  },
+                  "equalizer": {
+                    "type": "object",
+                    "required": ["x", "y"],
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    }
+                  },
+                  "milkdrop": {
+                    "type": "object",
+                    "required": ["x", "y"],
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "windows": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "main": {
+                    "type": "boolean"
+                  },
+                  "playlist": {
+                    "type": "boolean"
+                  },
+                  "equalizer": {
+                    "type": "boolean"
+                  },
+                  "milkdrop": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "layout": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["top-left", "center"]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "main": {
+                        "type": "object",
+                        "required": ["x", "y"],
+                        "properties": {
+                          "x": {
+                            "type": "number"
+                          },
+                          "y": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "playlist": {
+                        "type": "object",
+                        "required": ["x", "y"],
+                        "properties": {
+                          "x": {
+                            "type": "number"
+                          },
+                          "y": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "equalizer": {
+                        "type": "object",
+                        "required": ["x", "y"],
+                        "properties": {
+                          "x": {
+                            "type": "number"
+                          },
+                          "y": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "milkdrop": {
+                        "type": "object",
+                        "required": ["x", "y"],
+                        "properties": {
+                          "x": {
+                            "type": "number"
+                          },
+                          "y": {
+                            "type": "number"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              },
+              "positions": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["top-left", "center"]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "main": {
+                        "type": "object",
+                        "required": ["x", "y"],
+                        "properties": {
+                          "x": {
+                            "type": "number"
+                          },
+                          "y": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "playlist": {
+                        "type": "object",
+                        "required": ["x", "y"],
+                        "properties": {
+                          "x": {
+                            "type": "number"
+                          },
+                          "y": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "equalizer": {
+                        "type": "object",
+                        "required": ["x", "y"],
+                        "properties": {
+                          "x": {
+                            "type": "number"
+                          },
+                          "y": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "milkdrop": {
+                        "type": "object",
+                        "required": ["x", "y"],
+                        "properties": {
+                          "x": {
+                            "type": "number"
+                          },
+                          "y": {
+                            "type": "number"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "weather": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "type": "string",
+            "enum": ["ws4kp", "retro"]
+          },
+          "location": {
+            "type": "string"
+          }
+        }
+      },
+      "surfer": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "autoSurf": {
+            "type": "boolean"
+          },
+          "interval": {
+            "type": "number",
+            "enum": [1, 5, 10, 15, 30]
+          },
+          "intervalMinutes": {
+            "type": "number",
+            "enum": [1, 5, 10, 15, 30]
+          }
+        }
+      },
+      "ambience": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "playing": {
+            "type": "boolean"
+          },
+          "muted": {
+            "type": "boolean"
+          },
+          "volume": {
+            "type": "number"
+          }
+        }
+      }
+    }
+  }
+}
