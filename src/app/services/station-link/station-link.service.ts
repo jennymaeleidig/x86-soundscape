@@ -1,11 +1,9 @@
 import { Inject, Injectable, OnDestroy, signal } from '@angular/core';
 import Stations, { type Station } from '../../data/stations';
-import { WEBAMP_ENGINE } from '../winamp/engine';
-import type { Engine } from '../winamp/engine';
+import { WebampAdapter } from '../winamp/webamp-adapter';
 import { wireStationLink } from './station-link';
 import { URL_SURFACE } from './url-surface';
-import type { StationLinkEngine, StationLinkUrl } from './station-link';
-import { webampLinkEngine } from './webamp-link-engine';
+import type { StationLinkUrl } from './station-link';
 
 /** Owns the live URL ↔ playlist-selection relationship and publishes it. */
 @Injectable({ providedIn: 'root' })
@@ -14,21 +12,22 @@ export class StationLinkService implements OnDestroy {
   readonly selectedStation = this.selected.asReadonly();
 
   private readonly cleanups: (() => void)[] = [];
+  private readonly applyUrl: () => void;
 
   constructor(
-    @Inject(WEBAMP_ENGINE) webamp: Engine,
+    private readonly engine: WebampAdapter,
     @Inject(URL_SURFACE) url: StationLinkUrl,
   ) {
-    const engine = webampLinkEngine(webamp, Stations.stations);
-    this.engine = engine;
     this.cleanups.push(
       engine.observeSelection(() => {
         this.selected.set(engine.selectedStation());
       }),
     );
-    this.cleanups.push(
-      wireStationLink(engine, url, Stations.stations).unsubscribe,
-    );
+    const wiring = wireStationLink(engine, url, Stations.stations, {
+      applyInitial: false,
+    });
+    this.applyUrl = wiring.applyUrl;
+    this.cleanups.push(wiring.unsubscribe);
     const clearOnEscape = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
         engine.clearSelection();
@@ -38,19 +37,17 @@ export class StationLinkService implements OnDestroy {
     this.cleanups.push(() => {
       document.removeEventListener('keydown', clearOnEscape);
     });
-    this.selected.set(engine.selectedStation());
   }
 
-  private readonly engine: StationLinkEngine;
+  /** Applies the initial Station link once startup reaches its ordering point. */
+  init(): void {
+    this.applyUrl();
+    this.selected.set(this.engine.selectedStation());
+  }
 
   /** The Station the player's current track names, if it is a Station. */
   currentStation(): Station | undefined {
     return this.engine.currentStation();
-  }
-
-  /** The playlist track id of a Station, for tuning it in place. */
-  playlistTrackId(station: Station): number | undefined {
-    return this.engine.playlistTrackId(station);
   }
 
   ngOnDestroy(): void {

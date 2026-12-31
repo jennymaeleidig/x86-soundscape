@@ -23,6 +23,14 @@ export function autoSurfIntervalErrorMessage(value: unknown): string {
   );
 }
 
+/** Rejects anything outside the supported cadences with the domain error. */
+export function assertAutoSurfInterval(
+  minutes: unknown,
+): asserts minutes is AutoSurfInterval {
+  if (!isAutoSurfInterval(minutes)) {
+    throw new RangeError(autoSurfIntervalErrorMessage(minutes));
+  }
+}
 export interface SurferState {
   channel: Channel;
   video: VideoData | null;
@@ -103,9 +111,8 @@ export class SurferService implements OnDestroy {
   }
 
   setInterval(minutes: number) {
-    if (!isAutoSurfInterval(minutes)) {
-      throw new RangeError(autoSurfIntervalErrorMessage(minutes));
-    }
+    assertAutoSurfInterval(minutes);
+    if (this.stateSignal().intervalMinutes === minutes) return;
     this.stateSignal.update((state) => ({
       ...state,
       intervalMinutes: minutes,

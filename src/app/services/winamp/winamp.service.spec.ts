@@ -9,8 +9,9 @@ import { MEDIA_SESSION } from './media-session';
 import { NowPlayingService } from '../now-playing/now-playing.service';
 import { NowPlayingTransport } from '../now-playing/transport';
 import { WEBAMP_ENGINE, WinampService } from './winamp.service';
+import { StationLinkService } from '../station-link/station-link.service';
 import { EngineTrack } from './tune-gate';
-import { visiblePlaylistRows } from './playlist-scroll';
+import { visiblePlaylistRows } from './webamp-adapter';
 import type { EnginePlaybackStatus } from './playback-state';
 
 /**
@@ -556,6 +557,7 @@ describe('opening a Station link in the real player', () => {
       ],
     });
     service = TestBed.inject(WinampService);
+    TestBed.inject(StationLinkService).init();
     engine = TestBed.inject(WEBAMP_ENGINE);
   });
 
@@ -589,6 +591,7 @@ describe('opening a Station link in the real player', () => {
       ],
     });
     TestBed.inject(WinampService);
+    TestBed.inject(StationLinkService).init();
     const fresh = TestBed.inject(WEBAMP_ENGINE);
     expect(
       fresh.store.getState().display.playlistScrollPosition,

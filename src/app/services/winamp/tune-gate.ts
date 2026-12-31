@@ -1,4 +1,4 @@
-import type { Station } from '../../data/stations';
+import { stationByUrl, type Station } from '../../data/stations';
 import type { Observable } from 'rxjs';
 import type { PlaybackState } from './playback-state';
 
@@ -56,7 +56,7 @@ export function wireTuneGate(
       // A pause and a stop fire this alike; the state decides.
       return;
     }
-    const station = stations.find((candidate) => candidate.url === track.url);
+    const station = stationByUrl(track.url, stations);
     if (station) {
       tune.tune(station);
       if (state === 'paused') {

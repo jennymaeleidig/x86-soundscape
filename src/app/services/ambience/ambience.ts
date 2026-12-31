@@ -46,13 +46,15 @@ export class AmbienceService {
   /** The element, built from the state at one place and never handed out. */
   private element: HTMLAudioElement | null = null;
 
-  /** Resume the held Sound; a random one if none is held. */
+  /** Resume the held Sound; a random one if none is held. Already playing is a no-op. */
   play(): void {
+    if (this.currentState().playing) return;
     this.resume();
   }
 
-  /** Halt and release the element; keep the held Sound. */
+  /** Halt and release the element; keep the held Sound. Already stopped is a no-op. */
   stop(): void {
+    if (!this.currentState().playing && this.element === null) return;
     this.releaseElement();
     this.publish({ playing: false });
   }

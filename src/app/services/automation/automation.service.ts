@@ -15,12 +15,7 @@ import { POP_UP_VIEWS } from '../pop-up/pop-up.shapes';
 import { WindowService } from '../window/window.service';
 import { DesktopBounds } from '../window/desktop-bounds';
 import { WinampService } from '../winamp/winamp.service';
-import {
-  validateWinampLayout,
-  validateWinampWindowId,
-  type WinampLayout,
-  type WinampWindowId,
-} from '../winamp/layout';
+import type { WinampLayout, WinampWindowId } from '../winamp/layout';
 import type {
   AutomationState,
   X86AutomationApi,
@@ -32,14 +27,6 @@ import { StationLinkService } from '../station-link/station-link.service';
 import type { StationLinkUrl } from '../station-link/station-link';
 import { URL_SURFACE } from '../station-link/url-surface';
 import { isRecord } from '../guards';
-import {
-  optionalArgString,
-  requireArgBoolean,
-  requireArgInteger,
-  requireArgNumber,
-  requireArgString,
-  validateBounds,
-} from './validation';
 import { findFeature, windowFeature, windowOptions } from './features';
 import { applyUrlBootstrap } from './bootstrap';
 import {
@@ -47,25 +34,31 @@ import {
   applyLayoutPreset,
   type ApplyLayoutDeps,
 } from './apply-layout';
+import type { NormalizedLayoutDefinition } from './layout-definition';
+import { assertAutoSurfInterval } from '../surfer/surfer.service';
 import {
-  parseLayoutDefinition,
-  type NormalizedLayoutDefinition,
-} from './layout-definition';
+  actionArgs,
+  booleanArg,
+  boundsArg,
+  integerArg,
+  layoutDefinitionArg,
+  noArgsSpec,
+  numberArg,
+  optionalArgsArrayArg,
+  stringArg,
+  winampLayoutArg,
+  winampWindowIdArg,
+  type ActionArgsSpec,
+} from './action-spec';
 import {
-  argSchema,
-  BOOLEAN_SCHEMA,
-  BOUNDS_SCHEMA,
   buildCapabilities,
   capabilityCatalogs,
   createCapabilitySchemas,
   featureCatalogs,
-  NUMBER_SCHEMA,
-  STRING_SCHEMA,
   type ActionDescriptor,
   type CapabilityCatalogs,
   type CapabilityManifest,
   type CapabilitySchemas,
-  type JsonSchema,
 } from './capabilities';
 import {
   ambienceSnapshot,
@@ -80,10 +73,6 @@ interface QueuedMutation {
   action: string;
   run: () => void;
 }
-
-const NO_ARGS_SCHEMA = argSchema([]);
-const INTEGER_SCHEMA: JsonSchema = { type: 'integer' };
-const ARRAY_SCHEMA: JsonSchema = { type: 'array' };
 
 @Injectable({ providedIn: 'root' })
 export class AutomationService implements OnDestroy {
@@ -176,13 +165,16 @@ export class AutomationService implements OnDestroy {
 
   private initialise(): void {
     if (this.destroyed || this.ready) return;
+    this.stationLinks.init();
+    const pending = this.queue.splice(0);
     applyUrlBootstrap({
       url: this.url,
       selectedStation: () => this.stationLinks.selectedStation(),
-      tuneStation: (slug) => this.winamp.tuneStation(slug),
-      applyPreset: (name) => this.applyPresetNow(name),
-      reportError: (action, error) => this.reportError(action, error),
+      enqueue: (action, args) => {
+        this.invokeAction(action, args);
+      },
     });
+    this.queue.push(...pending);
     this.flushQueue();
     this.appRef.tick();
     this.ready = true;
@@ -193,28 +185,24 @@ export class AutomationService implements OnDestroy {
   }
 
   private buildApi(schemas: CapabilitySchemas): X86AutomationApi {
-    const noArgs = (): [] => [];
+    const noArgs = noArgsSpec();
+    const featureId = () =>
+      stringArg('Feature id', schemas.WINDOW_ID, { skipEnum: true });
     return {
       open: this.mutatingAction(
         'open',
-        argSchema([schemas.WINDOW_ID, BOUNDS_SCHEMA], 1),
-        (args): [id: string, bounds?: WindowBounds] => {
-          const id = requireArgString(args, 0, 'open', 'Feature id');
-          const bounds =
-            args[1] === undefined ? undefined : validateBounds(args[1], 'open');
-          return bounds === undefined ? [id] : [id, bounds];
-        },
-        (id: string, bounds?: WindowBounds) => {
+        actionArgs<[string, WindowBounds | undefined]>(
+          [featureId(), boundsArg(true)],
+          1,
+        ),
+        (id, bounds) => {
           const feature = windowFeature(this.features, id, 'open');
           this.windows.open(windowOptions(feature), bounds);
         },
       ),
       close: this.mutatingAction(
         'close',
-        argSchema([schemas.WINDOW_ID]),
-        (args): [id: string] => [
-          requireArgString(args, 0, 'close', 'Feature id'),
-        ],
+        actionArgs<[string]>([featureId()]),
         (id) => {
           const feature = windowFeature(this.features, id, 'close');
           this.windows.close(feature.id);
@@ -222,10 +210,7 @@ export class AutomationService implements OnDestroy {
       ),
       hide: this.mutatingAction(
         'hide',
-        argSchema([schemas.WINDOW_ID]),
-        (args): [id: string] => [
-          requireArgString(args, 0, 'hide', 'Feature id'),
-        ],
+        actionArgs<[string]>([featureId()]),
         (id) => {
           const feature = windowFeature(this.features, id, 'hide');
           this.windows.hide(feature.id);
@@ -233,10 +218,7 @@ export class AutomationService implements OnDestroy {
       ),
       show: this.mutatingAction(
         'show',
-        argSchema([schemas.WINDOW_ID]),
-        (args): [id: string] => [
-          requireArgString(args, 0, 'show', 'Feature id'),
-        ],
+        actionArgs<[string]>([featureId()]),
         (id) => {
           const feature = windowFeature(this.features, id, 'show');
           this.windows.show(feature.id);
@@ -244,10 +226,7 @@ export class AutomationService implements OnDestroy {
       ),
       raise: this.mutatingAction(
         'raise',
-        argSchema([schemas.WINDOW_ID]),
-        (args): [id: string] => [
-          requireArgString(args, 0, 'raise', 'Feature id'),
-        ],
+        actionArgs<[string]>([featureId()]),
         (id) => {
           const feature = windowFeature(this.features, id, 'raise');
           this.windows.raise(feature.id);
@@ -255,25 +234,20 @@ export class AutomationService implements OnDestroy {
       ),
       setBounds: this.mutatingAction(
         'setBounds',
-        argSchema([schemas.WINDOW_ID, BOUNDS_SCHEMA]),
-        (args): [id: string, bounds: WindowBounds] => [
-          requireArgString(args, 0, 'setBounds', 'Feature id'),
-          validateBounds(args[1], 'setBounds'),
-        ],
+        actionArgs<[string, WindowBounds]>([featureId(), boundsArg()]),
         (id, bounds) => {
           const feature = windowFeature(this.features, id, 'setBounds');
           this.windows.setBounds(feature.id, bounds);
         },
       ),
-      listWindows: this.readAction('listWindows', NO_ARGS_SCHEMA, noArgs, () =>
+      listWindows: this.readAction('listWindows', noArgs, () =>
         this.ready ? this.windows.listWindows() : [],
       ),
       openPopUp: this.mutatingAction(
         'openPopUp',
-        argSchema([schemas.POP_UP_ID]),
-        (args): [id: string] => [
-          requireArgString(args, 0, 'openPopUp', 'Feature id'),
-        ],
+        actionArgs<[string]>([
+          stringArg('Feature id', schemas.POP_UP_ID, { skipEnum: true }),
+        ]),
         (id) => {
           const feature = findFeature(this.features, id, 'openPopUp');
           if (!POP_UP_VIEWS[feature.id]) {
@@ -284,208 +258,148 @@ export class AutomationService implements OnDestroy {
           this.popUps.open(feature.id);
         },
       ),
-      closePopUp: this.mutatingAction(
-        'closePopUp',
-        NO_ARGS_SCHEMA,
-        noArgs,
-        () => {
-          this.popUps.close();
-        },
-      ),
+      closePopUp: this.mutatingAction('closePopUp', noArgs, () => {
+        this.popUps.close();
+      }),
       playRadio: this.mutatingAction(
         'playRadio',
-        argSchema([schemas.STATION_SLUG], 0),
-        (args): [slug?: string] => {
-          const slug = optionalArgString(args, 0, 'playRadio', 'Station slug');
-          return slug === undefined ? [] : [slug];
-        },
-        (slug?: string) => {
+        actionArgs<[string | undefined]>(
+          [
+            stringArg('Station slug', schemas.STATION_SLUG, {
+              optional: true,
+              enumError: (value) => `Unknown Station slug "${value}"`,
+            }),
+          ],
+          0,
+        ),
+        (slug) => {
           this.winamp.playRadio(slug);
         },
       ),
       tuneStation: this.mutatingAction(
         'tuneStation',
-        argSchema([schemas.STATION_SLUG]),
-        (args): [slug: string] => [
-          requireArgString(args, 0, 'tuneStation', 'Station slug'),
-        ],
+        actionArgs<[string]>([
+          stringArg('Station slug', schemas.STATION_SLUG, {
+            enumError: (value) => `Unknown Station slug "${value}"`,
+          }),
+        ]),
         (slug) => {
           this.winamp.tuneStation(slug);
         },
       ),
-      play: this.mutatingAction('play', NO_ARGS_SCHEMA, noArgs, () => {
+      play: this.mutatingAction('play', noArgs, () => {
         this.winamp.play();
       }),
-      pause: this.mutatingAction('pause', NO_ARGS_SCHEMA, noArgs, () => {
+      pause: this.mutatingAction('pause', noArgs, () => {
         this.winamp.pause();
       }),
-      stop: this.mutatingAction('stop', NO_ARGS_SCHEMA, noArgs, () => {
+      stop: this.mutatingAction('stop', noArgs, () => {
         this.winamp.stop();
       }),
-      togglePlayback: this.mutatingAction(
-        'togglePlayback',
-        NO_ARGS_SCHEMA,
-        noArgs,
-        () => {
-          this.winamp.togglePlayback();
-        },
-      ),
-      next: this.mutatingAction('next', NO_ARGS_SCHEMA, noArgs, () => {
+      togglePlayback: this.mutatingAction('togglePlayback', noArgs, () => {
+        this.winamp.togglePlayback();
+      }),
+      next: this.mutatingAction('next', noArgs, () => {
         this.winamp.next();
       }),
-      prev: this.mutatingAction('prev', NO_ARGS_SCHEMA, noArgs, () => {
+      prev: this.mutatingAction('prev', noArgs, () => {
         this.winamp.prev();
       }),
       scrollPlaylist: this.mutatingAction(
         'scrollPlaylist',
-        argSchema([INTEGER_SCHEMA]),
-        (args): [delta: number] => [
-          requireArgInteger(args, 0, 'scrollPlaylist', 'delta'),
-        ],
+        actionArgs<[number]>([integerArg('delta')]),
         (delta) => {
           this.winamp.scrollPlaylist(delta);
         },
       ),
       setPlaylistScroll: this.mutatingAction(
         'setPlaylistScroll',
-        argSchema([INTEGER_SCHEMA]),
-        (args): [position: number] => [
-          requireArgInteger(args, 0, 'setPlaylistScroll', 'position'),
-        ],
+        actionArgs<[number]>([integerArg('position')]),
         (position) => {
           this.winamp.setPlaylistScroll(position);
         },
       ),
-      reopenWinamp: this.mutatingAction(
-        'reopenWinamp',
-        NO_ARGS_SCHEMA,
-        noArgs,
-        () => {
-          this.winamp.reopenWinamp();
-        },
-      ),
+      reopenWinamp: this.mutatingAction('reopenWinamp', noArgs, () => {
+        this.winamp.reopenWinamp();
+      }),
       openWinampWindow: this.mutatingAction(
         'openWinampWindow',
-        argSchema([schemas.WINAMP_WINDOW_ID]),
-        (args): [id: WinampWindowId] => [validateWinampWindowId(args[0])],
+        actionArgs<[WinampWindowId]>([
+          winampWindowIdArg(schemas.WINAMP_WINDOW_ID),
+        ]),
         (id) => {
           this.winamp.openWinampWindow(id);
         },
       ),
       closeWinampWindow: this.mutatingAction(
         'closeWinampWindow',
-        argSchema([schemas.WINAMP_WINDOW_ID]),
-        (args): [id: WinampWindowId] => [validateWinampWindowId(args[0])],
+        actionArgs<[WinampWindowId]>([
+          winampWindowIdArg(schemas.WINAMP_WINDOW_ID),
+        ]),
         (id) => {
           this.winamp.closeWinampWindow(id);
         },
       ),
       setWinampLayout: this.mutatingAction(
         'setWinampLayout',
-        argSchema([schemas.WINAMP_LAYOUT]),
-        (args): [layout: WinampLayout] => [validateWinampLayout(args[0])],
+        actionArgs<[WinampLayout]>([winampLayoutArg(schemas.WINAMP_LAYOUT)]),
         (layout) => {
           this.winamp.setWinampLayout(layout);
         },
       ),
       ambience: {
-        play: this.mutatingAction(
-          'ambience.play',
-          NO_ARGS_SCHEMA,
-          noArgs,
-          () => {
-            this.ambienceService.play();
-          },
-        ),
-        stop: this.mutatingAction(
-          'ambience.stop',
-          NO_ARGS_SCHEMA,
-          noArgs,
-          () => {
-            this.ambienceService.stop();
-          },
-        ),
-        toggle: this.mutatingAction(
-          'ambience.toggle',
-          NO_ARGS_SCHEMA,
-          noArgs,
-          () => {
-            this.ambienceService.togglePlayback();
-          },
-        ),
-        shuffle: this.mutatingAction(
-          'ambience.shuffle',
-          NO_ARGS_SCHEMA,
-          noArgs,
-          () => {
-            this.ambienceService.shuffle();
-          },
-        ),
-        mute: this.mutatingAction(
-          'ambience.mute',
-          NO_ARGS_SCHEMA,
-          noArgs,
-          () => {
-            this.ambienceService.toggle();
-          },
-        ),
+        play: this.mutatingAction('ambience.play', noArgs, () => {
+          this.ambienceService.play();
+        }),
+        stop: this.mutatingAction('ambience.stop', noArgs, () => {
+          this.ambienceService.stop();
+        }),
+        toggle: this.mutatingAction('ambience.toggle', noArgs, () => {
+          this.ambienceService.togglePlayback();
+        }),
+        shuffle: this.mutatingAction('ambience.shuffle', noArgs, () => {
+          this.ambienceService.shuffle();
+        }),
+        mute: this.mutatingAction('ambience.mute', noArgs, () => {
+          this.ambienceService.toggle();
+        }),
         setMuted: this.mutatingAction(
           'ambience.setMuted',
-          argSchema([BOOLEAN_SCHEMA]),
-          (args): [muted: boolean] => [
-            requireArgBoolean(args, 0, 'ambience.setMuted', 'muted'),
-          ],
+          actionArgs<[boolean]>([booleanArg('muted')]),
           (muted) => {
             this.ambienceService.setMuted(muted);
           },
         ),
         setVolume: this.mutatingAction(
           'ambience.setVolume',
-          argSchema([NUMBER_SCHEMA]),
-          (args): [volume: number] => [
-            requireArgNumber(args, 0, 'ambience.setVolume', 'volume'),
-          ],
+          actionArgs<[number]>([numberArg('volume')]),
           (volume) => {
             this.ambienceService.setVolume(volume);
           },
         ),
-        volumeUp: this.mutatingAction(
-          'ambience.volumeUp',
-          NO_ARGS_SCHEMA,
-          noArgs,
-          () => {
-            this.ambienceService.volumeUp();
-          },
-        ),
-        volumeDown: this.mutatingAction(
-          'ambience.volumeDown',
-          NO_ARGS_SCHEMA,
-          noArgs,
-          () => {
-            this.ambienceService.volumeDown();
-          },
-        ),
-        state: this.readAction('ambience.state', NO_ARGS_SCHEMA, noArgs, () =>
+        volumeUp: this.mutatingAction('ambience.volumeUp', noArgs, () => {
+          this.ambienceService.volumeUp();
+        }),
+        volumeDown: this.mutatingAction('ambience.volumeDown', noArgs, () => {
+          this.ambienceService.volumeDown();
+        }),
+        state: this.readAction('ambience.state', noArgs, () =>
           this.ambienceSnapshot(),
         ),
       },
       surfer: {
-        next: this.mutatingAction('surfer.next', NO_ARGS_SCHEMA, noArgs, () => {
+        next: this.mutatingAction('surfer.next', noArgs, () => {
           this.surferService.next();
         }),
         setAutoSurf: this.mutatingAction(
           'surfer.setAutoSurf',
-          argSchema([BOOLEAN_SCHEMA]),
-          (args): [autoSurf: boolean] => [
-            requireArgBoolean(args, 0, 'surfer.setAutoSurf', 'autoSurf'),
-          ],
+          actionArgs<[boolean]>([booleanArg('autoSurf')]),
           (autoSurf) => {
             this.surferService.setAutoSurf(autoSurf);
           },
         ),
         toggleAutoSurf: this.mutatingAction(
           'surfer.toggleAutoSurf',
-          NO_ARGS_SCHEMA,
           noArgs,
           () => {
             this.surferService.toggleAutoSurf();
@@ -493,43 +407,39 @@ export class AutomationService implements OnDestroy {
         ),
         setInterval: this.mutatingAction(
           'surfer.setInterval',
-          argSchema([schemas.SURFER_INTERVAL]),
-          (args): [minutes: number] => [
-            requireArgNumber(args, 0, 'surfer.setInterval', 'minutes'),
-          ],
+          actionArgs<[number]>([
+            numberArg(
+              'minutes',
+              schemas.SURFER_INTERVAL,
+              assertAutoSurfInterval,
+            ),
+          ]),
           (minutes) => {
             this.surferService.setInterval(minutes);
           },
         ),
-        state: this.readAction('surfer.state', NO_ARGS_SCHEMA, noArgs, () =>
+        state: this.readAction('surfer.state', noArgs, () =>
           this.surferSnapshot(),
         ),
       },
       weather: {
-        toggle: this.mutatingAction(
-          'weather.toggle',
-          NO_ARGS_SCHEMA,
-          noArgs,
-          () => {
-            this.weatherService.toggle();
-          },
-        ),
+        toggle: this.mutatingAction('weather.toggle', noArgs, () => {
+          this.weatherService.toggle();
+        }),
         setApp: this.mutatingAction(
           'weather.setApp',
-          argSchema([schemas.WEATHER_SOURCE_ID]),
-          (args): [id: string] => [
-            requireArgString(args, 0, 'weather.setApp', 'Weather source id'),
-          ],
+          actionArgs<[string]>([
+            stringArg('Weather source id', schemas.WEATHER_SOURCE_ID, {
+              enumError: (value) => `Unknown Weather source "${value}"`,
+            }),
+          ]),
           (id) => {
             this.weatherService.setActiveApp(id);
           },
         ),
         setLocation: this.mutatingAction(
           'weather.setLocation',
-          argSchema([STRING_SCHEMA]),
-          (args): [location: string] => [
-            requireArgString(args, 0, 'weather.setLocation', 'location'),
-          ],
+          actionArgs<[string]>([stringArg('location')]),
           (location) => {
             this.weatherService.updateLocation(location);
           },
@@ -537,55 +447,46 @@ export class AutomationService implements OnDestroy {
       },
       applyPreset: this.mutatingAction(
         'applyPreset',
-        argSchema([schemas.PRESET_NAME]),
-        (args): [name: string] => [
-          requireArgString(args, 0, 'applyPreset', 'preset name'),
-        ],
+        actionArgs<[string]>([
+          stringArg('preset name', schemas.PRESET_NAME, {
+            enumError: (value) => `Unknown layout preset "${value}"`,
+          }),
+        ]),
         (name) => {
           this.applyPresetNow(name);
         },
       ),
       applyLayout: this.mutatingAction(
         'applyLayout',
-        argSchema([schemas.layoutDefinition]),
-        (args): [definition: NormalizedLayoutDefinition] => [
-          parseLayoutDefinition(
-            args[0],
+        actionArgs<[NormalizedLayoutDefinition]>([
+          layoutDefinitionArg(
+            schemas.layoutDefinition,
             featureCatalogs(this.features.features),
           ),
-        ],
+        ]),
         (definition) => {
           applyLayoutDefinition(definition, this.applyLayoutDeps());
         },
         'Validate and apply one declarative layout definition.',
       ),
-      getState: this.readAction('getState', NO_ARGS_SCHEMA, noArgs, () =>
-        this.getState(),
-      ),
+      getState: this.readAction('getState', noArgs, () => this.getState()),
       whenReady: this.readAction(
         'whenReady',
-        NO_ARGS_SCHEMA,
         noArgs,
         () => this.whenReady(),
         'Resolve with the ready snapshot, waiting until the app is ready.',
       ),
       invoke: this.readAction(
         'invoke',
-        argSchema([STRING_SCHEMA, ARRAY_SCHEMA], 1),
-        (args): [action: string, invokeArgs?: unknown[]] => {
-          const action = requireArgString(args, 0, 'invoke', 'action');
-          const raw = args[1];
-          if (raw !== undefined && !Array.isArray(raw)) {
-            throw new Error('invoke: args must be an array');
-          }
-          return raw === undefined ? [action] : [action, raw];
-        },
+        actionArgs<[string, unknown[] | undefined]>(
+          [stringArg('action'), optionalArgsArrayArg({ type: 'array' })],
+          1,
+        ),
         (action, invokeArgs = []) => this.invokeAction(action, invokeArgs),
         'Run any action path through the same registry as direct calls.',
       ),
       getCapabilities: this.readAction(
         'getCapabilities',
-        NO_ARGS_SCHEMA,
         noArgs,
         () => this.getCapabilities(),
         'A stable, JSON-serializable capability manifest.',
@@ -603,13 +504,12 @@ export class AutomationService implements OnDestroy {
    */
   private mutatingAction<A extends unknown[]>(
     name: string,
-    schema: JsonSchema,
-    parse: (args: readonly unknown[]) => A,
+    args: ActionArgsSpec<A>,
     perform: (...args: A) => void,
     description?: string,
   ): (...args: A) => void {
     const run = (rawArgs: readonly unknown[]): void => {
-      perform(...parse(rawArgs));
+      perform(...args.parse(rawArgs, name));
     };
     const handler = (rawArgs: readonly unknown[]): void => {
       if (!this.ready) {
@@ -623,7 +523,7 @@ export class AutomationService implements OnDestroy {
     this.descriptors.set(name, {
       path: name,
       mutating: true,
-      args: schema,
+      args: args.schema,
       ...(description === undefined ? {} : { description }),
     });
     return (...args: A): void => handler(args);
@@ -632,18 +532,17 @@ export class AutomationService implements OnDestroy {
   /** Defines one read-only action once for the API, x86:command, and invoke. */
   private readAction<A extends unknown[], R>(
     name: string,
-    schema: JsonSchema,
-    parse: (args: readonly unknown[]) => A,
+    args: ActionArgsSpec<A>,
     perform: (...args: A) => R,
     description?: string,
   ): (...args: A) => R {
     const handler = (rawArgs: readonly unknown[]): R =>
-      perform(...parse(rawArgs));
+      perform(...args.parse(rawArgs, name));
     this.actions.set(name, handler);
     this.descriptors.set(name, {
       path: name,
       mutating: false,
-      args: schema,
+      args: args.schema,
       ...(description === undefined ? {} : { description }),
     });
     return (...args: A): R => handler(args);

@@ -1,19 +1,21 @@
 import Stations from '../../data/stations';
 import type { Station } from '../../data/stations';
-import { resolveStationLink, type StationLinkUrl } from '../station-link/station-link';
+import {
+  resolveStationLink,
+  type StationLinkUrl,
+} from '../station-link/station-link';
 
 export interface UrlBootstrapDeps {
   url: StationLinkUrl;
   selectedStation(): Station | undefined;
-  tuneStation(slug: string): void;
-  applyPreset(name: string): void;
-  reportError(action: string, error: unknown): void;
+  enqueue(action: string, args: unknown[]): void;
 }
 
 /**
- * Applies the URL's initial configuration before queued commands: ?preset
- * first, then ?autoplay=1 tunes the resolved Station. Each failure is reported
- * without blocking startup.
+ * Queues the URL's initial configuration before already-queued commands:
+ * ?preset first, then ?autoplay=1 tunes the resolved Station. Both go through
+ * the registered actions, so validation and error reporting match every
+ * other startup mutation.
  */
 export function applyUrlBootstrap(deps: UrlBootstrapDeps): void {
   const search = deps.url.search();
@@ -21,11 +23,7 @@ export function applyUrlBootstrap(deps: UrlBootstrapDeps): void {
   const params = new URLSearchParams(search);
   const preset = params.get('preset');
   if (preset !== null) {
-    try {
-      deps.applyPreset(preset);
-    } catch (error) {
-      deps.reportError('applyPreset', error);
-    }
+    deps.enqueue('applyPreset', [preset]);
   }
   if (params.get('autoplay') !== '1') {
     return;
@@ -40,9 +38,5 @@ export function applyUrlBootstrap(deps: UrlBootstrapDeps): void {
     );
     return;
   }
-  try {
-    deps.tuneStation(station.slug);
-  } catch (error) {
-    deps.reportError('tuneStation', error);
-  }
+  deps.enqueue('tuneStation', [station.slug]);
 }

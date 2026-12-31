@@ -193,6 +193,7 @@ function setupAutomationFixture(options: AutomationFixtureOptions = {}) {
       provide: StationLinkService,
       useValue: {
         selectedStation: options.selectedStation ?? (() => undefined),
+        init: () => undefined,
       },
     });
   }
@@ -1221,7 +1222,8 @@ describe('AutomationService Ambience, Surfer, and Weather commands', () => {
     expect(errors).toEqual([
       {
         action: 'surfer.setInterval',
-        message: 'Unsupported auto-surf interval 2.',
+        message:
+          'Unsupported auto-surf interval 2. Expected one of 1, 5, 10, 15, 30 minutes.',
       },
       {
         action: 'surfer.setAutoSurf',

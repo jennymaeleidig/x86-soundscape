@@ -6,6 +6,22 @@ export type Station = URLTrack & {
   metadataKind?: MetadataKind;
 };
 
+/** Resolves a Station by its stable slug. */
+export function stationBySlug(
+  slug: string,
+  stations: readonly Station[],
+): Station | undefined {
+  return stations.find((station) => station.slug === slug);
+}
+
+/** Resolves a Station by its stream URL: the canonical Station identity. */
+export function stationByUrl(
+  url: string,
+  stations: readonly Station[],
+): Station | undefined {
+  return stations.find((station) => station.url === url);
+}
+
 const DEFAULT_DURATION = 5999;
 
 export default class Stations {

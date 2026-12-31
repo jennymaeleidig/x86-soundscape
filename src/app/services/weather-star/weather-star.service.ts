@@ -42,11 +42,16 @@ export class WeatherStarService {
     if (!this.apps.some((app) => app.id === id)) {
       throw new Error('Unknown Weather source "' + String(id) + '"');
     }
+    if (this.activeAppId() === id) return;
     this.activeAppId.set(id);
   }
 
   updateLocation(loc: string): void {
+    if (typeof loc !== 'string') {
+      throw new Error('updateLocation: location must be a string');
+    }
     if (!this.activeApp().acceptsLocationParam) return;
+    if (this.location() === loc) return;
     this.location.set(loc);
   }
 }

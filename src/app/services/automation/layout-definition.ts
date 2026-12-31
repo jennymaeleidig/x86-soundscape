@@ -1,4 +1,5 @@
 import { isRecord } from '../guards';
+import { BOUNDS_SCHEMA, type JsonSchema } from './schema';
 import {
   validateWinampLayout,
   validateWinampWindowId,
@@ -130,19 +131,27 @@ export const WINDOW_STATE_VALUES = Object.keys(
   WINDOW_STATES,
 ) as readonly LayoutWindowStateInput[];
 
-const DEFINITION_KEYS = new Set([
+const DEFINITION_FIELDS = [
   'windows',
   'unlistedWindows',
   'winamp',
   'weather',
   'surfer',
   'ambience',
-]);
-const WINDOW_KEYS = new Set(['id', 'state', 'action', 'bounds']);
-const WINAMP_KEYS = new Set(['windows', 'layout', 'positions']);
-const WEATHER_KEYS = new Set(['app', 'location']);
-const SURFER_KEYS = new Set(['autoSurf', 'interval', 'intervalMinutes']);
-const AMBIENCE_KEYS = new Set(['playing', 'muted', 'volume']);
+] as const;
+const WINDOW_FIELDS = ['id', 'state', 'action', 'bounds'] as const;
+const WINAMP_FIELDS = ['windows', 'layout', 'positions'] as const;
+const WEATHER_FIELDS = ['app', 'location'] as const;
+const SURFER_FIELDS = ['autoSurf', 'interval', 'intervalMinutes'] as const;
+const AMBIENCE_FIELDS = ['playing', 'muted', 'volume'] as const;
+const UNLISTED_WINDOW_VALUES = ['close', 'keep'] as const;
+
+const DEFINITION_KEYS = new Set<string>(DEFINITION_FIELDS);
+const WINDOW_KEYS = new Set<string>(WINDOW_FIELDS);
+const WINAMP_KEYS = new Set<string>(WINAMP_FIELDS);
+const WEATHER_KEYS = new Set<string>(WEATHER_FIELDS);
+const SURFER_KEYS = new Set<string>(SURFER_FIELDS);
+const AMBIENCE_KEYS = new Set<string>(AMBIENCE_FIELDS);
 
 function fail(action: string, message: string): never {
   throw new Error(`${action}: ${message}`);
@@ -387,3 +396,93 @@ export function parseLayoutDefinition(
 
 /** Public type re-exports useful to consumers reading the manifest. */
 export type { WinampLayout, WinampPositionMap, WinampWindowId };
+
+/**
+ * The published JSON Schema shapes that the layout grammar shares with the
+ * action schemas, built once from one catalog snapshot.
+ */
+export interface LayoutSchemaParts {
+  winampWindowIds: readonly string[];
+  windowIdSchema: JsonSchema;
+  winampLayoutSchema: JsonSchema;
+  weatherSourceIdSchema: JsonSchema;
+  surferIntervalSchema: JsonSchema;
+}
+
+export function layoutDefinitionSchema(parts: LayoutSchemaParts): JsonSchema {
+  const winampIds = parts.winampWindowIds;
+  const windowStateSchema: JsonSchema = {
+    type: 'string',
+    enum: [...WINDOW_STATE_VALUES],
+  };
+  return {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      windows: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['id'],
+          properties: {
+            id: parts.windowIdSchema,
+            state: windowStateSchema,
+            action: windowStateSchema,
+            bounds: BOUNDS_SCHEMA,
+          },
+        },
+      },
+      unlistedWindows: {
+        type: 'string',
+        enum: [...UNLISTED_WINDOW_VALUES],
+      },
+      winamp: {
+        anyOf: [
+          parts.winampLayoutSchema,
+          {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              windows: {
+                type: 'object',
+                additionalProperties: false,
+                properties: Object.fromEntries(
+                  winampIds.map((id) => [id, { type: 'boolean' }]),
+                ),
+              },
+              layout: parts.winampLayoutSchema,
+              positions: parts.winampLayoutSchema,
+            },
+          },
+        ],
+      },
+      weather: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          app: parts.weatherSourceIdSchema,
+          location: { type: 'string' },
+        },
+      },
+      surfer: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          autoSurf: { type: 'boolean' },
+          interval: parts.surferIntervalSchema,
+          intervalMinutes: parts.surferIntervalSchema,
+        },
+      },
+      ambience: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          playing: { type: 'boolean' },
+          muted: { type: 'boolean' },
+          volume: { type: 'number' },
+        },
+      },
+    },
+  };
+}

@@ -1,4 +1,4 @@
-import type { Station } from '../../data/stations';
+import { stationBySlug, type Station } from '../../data/stations';
 
 /** The player surface Station links read and drive, without tuning audio. */
 export interface StationLinkEngine {
@@ -26,13 +26,6 @@ const STATION_PREFIX = '/station/';
 
 function stationPath(station: Station): string {
   return `${STATION_PREFIX}${station.slug}`;
-}
-
-function stationBySlug(
-  slug: string,
-  stations: readonly Station[],
-): Station | undefined {
-  return stations.find((station) => station.slug === slug);
 }
 
 /** Resolves the Station named by a `/station/<slug>` pathname, ignoring query and hash. */
@@ -86,7 +79,8 @@ export function wireStationLink(
   engine: StationLinkEngine,
   url: StationLinkUrl,
   stations: readonly Station[],
-): { unsubscribe(): void } {
+  options: { applyInitial?: boolean } = {},
+): { unsubscribe(): void; applyUrl(): void } {
   let applyingFromUrl = false;
 
   const withCurrentSearchAndHash = (path: string): string =>
@@ -139,9 +133,10 @@ export function wireStationLink(
   });
 
   const unsubPopstate = url.onPopstate(() => applyUrl());
-  applyUrl();
+  if (options.applyInitial !== false) applyUrl();
 
   return {
+    applyUrl,
     unsubscribe(): void {
       unsubSelection();
       unsubCurrent();

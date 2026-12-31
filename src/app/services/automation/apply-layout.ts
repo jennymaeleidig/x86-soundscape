@@ -109,34 +109,23 @@ export function applyLayoutDefinition(
 
   if (definition.weather !== undefined) {
     const { app, location } = definition.weather;
-    if (app !== undefined && deps.weather.activeAppId() !== app) {
-      deps.weather.setActiveApp(app);
-    }
-    if (location !== undefined && deps.weather.location() !== location) {
-      deps.weather.updateLocation(location);
-    }
+    if (app !== undefined) deps.weather.setActiveApp(app);
+    if (location !== undefined) deps.weather.updateLocation(location);
   }
 
   if (definition.surfer !== undefined) {
     const { autoSurf, intervalMinutes } = definition.surfer;
     if (autoSurf !== undefined) deps.surfer.setAutoSurf(autoSurf);
-    if (
-      intervalMinutes !== undefined &&
-      deps.surfer.intervalMinutes() !== intervalMinutes
-    ) {
-      deps.surfer.setInterval(intervalMinutes);
-    }
+    if (intervalMinutes !== undefined) deps.surfer.setInterval(intervalMinutes);
   }
 
   if (definition.ambience !== undefined) {
     const { playing, muted, volume } = definition.ambience;
-    if (playing !== undefined && deps.ambience.state().playing !== playing) {
+    if (playing !== undefined) {
       if (playing) deps.ambience.play();
       else deps.ambience.stop();
     }
-    if (muted !== undefined && deps.ambience.state().muted !== muted) {
-      deps.ambience.setMuted(muted);
-    }
+    if (muted !== undefined) deps.ambience.setMuted(muted);
     if (volume !== undefined) deps.ambience.setVolume(volume);
   }
 }

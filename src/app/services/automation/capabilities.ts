@@ -10,16 +10,17 @@ import type { WeatherSource } from '../weather-star/weather-source.types';
 import { WINAMP_LAYOUT_NAMES, WINAMP_WINDOW_IDS } from '../winamp/layout';
 import { hasWindow } from './features';
 import {
-  WINDOW_STATE_VALUES,
+  layoutDefinitionSchema,
   type LayoutDefinitionCatalogs,
 } from './layout-definition';
 import { LAYOUT_PRESETS } from './presets';
+import { enumSchema, type JsonSchema } from './schema';
+
+export type { JsonSchema } from './schema';
 
 /** The version clients pin their generated types and config checks against. */
 export const CAPABILITY_SCHEMA_VERSION = '1.0';
 export const CAPABILITY_API_VERSION = '1.1';
-
-export type JsonSchema = Record<string, unknown>;
 
 export interface ActionCapability {
   mutating: boolean;
@@ -74,42 +75,6 @@ export interface CapabilitySchemas {
   SURFER_INTERVAL: JsonSchema;
   layoutDefinition: JsonSchema;
 }
-
-export function argSchema(
-  prefixItems: readonly JsonSchema[],
-  minItems = prefixItems.length,
-): JsonSchema {
-  return {
-    type: 'array',
-    prefixItems: [...prefixItems],
-    minItems,
-    maxItems: prefixItems.length,
-    items: false,
-  };
-}
-
-export const STRING_SCHEMA: JsonSchema = { type: 'string' };
-export const BOOLEAN_SCHEMA: JsonSchema = { type: 'boolean' };
-export const NUMBER_SCHEMA: JsonSchema = { type: 'number' };
-
-export function enumSchema(values: readonly (string | number)[]): JsonSchema {
-  return {
-    type: values.every((value) => typeof value === 'number')
-      ? 'number'
-      : 'string',
-    enum: [...values],
-  };
-}
-
-export const BOUNDS_SCHEMA: JsonSchema = {
-  type: 'object',
-  properties: {
-    x: { type: 'number' },
-    y: { type: 'number' },
-    w: { type: 'number' },
-    h: { type: 'number' },
-  },
-};
 
 /** Feature catalogs shared by layout validation and the capability manifest. */
 export function featureCatalogs(
@@ -182,77 +147,6 @@ export function createCapabilitySchemas(
   );
   const weatherSourceIdSchema = enumSchema(catalogs.weatherSourceIds);
   const surferIntervalSchema = enumSchema(catalogs.surferIntervals);
-  const windowStateSchema: JsonSchema = {
-    type: 'string',
-    enum: [...WINDOW_STATE_VALUES],
-  };
-  const layoutDefinitionSchema: JsonSchema = {
-    type: 'object',
-    additionalProperties: false,
-    properties: {
-      windows: {
-        type: 'array',
-        items: {
-          type: 'object',
-          additionalProperties: false,
-          required: ['id'],
-          properties: {
-            id: windowIdSchema,
-            state: windowStateSchema,
-            action: windowStateSchema,
-            bounds: BOUNDS_SCHEMA,
-          },
-        },
-      },
-      unlistedWindows: { type: 'string', enum: ['close', 'keep'] },
-      winamp: {
-        anyOf: [
-          winampLayoutSchema,
-          {
-            type: 'object',
-            additionalProperties: false,
-            properties: {
-              windows: {
-                type: 'object',
-                additionalProperties: false,
-                properties: Object.fromEntries(
-                  winampIds.map((id) => [id, { type: 'boolean' }]),
-                ),
-              },
-              layout: winampLayoutSchema,
-              positions: winampLayoutSchema,
-            },
-          },
-        ],
-      },
-      weather: {
-        type: 'object',
-        additionalProperties: false,
-        properties: {
-          app: weatherSourceIdSchema,
-          location: { type: 'string' },
-        },
-      },
-      surfer: {
-        type: 'object',
-        additionalProperties: false,
-        properties: {
-          autoSurf: { type: 'boolean' },
-          interval: surferIntervalSchema,
-          intervalMinutes: surferIntervalSchema,
-        },
-      },
-      ambience: {
-        type: 'object',
-        additionalProperties: false,
-        properties: {
-          playing: { type: 'boolean' },
-          muted: { type: 'boolean' },
-          volume: { type: 'number' },
-        },
-      },
-    },
-  };
   return {
     WINDOW_ID: windowIdSchema,
     POP_UP_ID: popUpIdSchema,
@@ -262,7 +156,13 @@ export function createCapabilitySchemas(
     STATION_SLUG: stationSlugSchema,
     WEATHER_SOURCE_ID: weatherSourceIdSchema,
     SURFER_INTERVAL: surferIntervalSchema,
-    layoutDefinition: layoutDefinitionSchema,
+    layoutDefinition: layoutDefinitionSchema({
+      winampWindowIds: catalogs.winampWindowIds,
+      windowIdSchema,
+      winampLayoutSchema,
+      weatherSourceIdSchema,
+      surferIntervalSchema,
+    }),
   };
 }
 
