@@ -101,8 +101,8 @@ describe('the player drives Now Playing', () => {
 });
 
 /**
- * The wiring against the real player's state and the real tune: the ticket's
- * sentences, driven the way the engine performs them.
+ * The wiring against the real player's state and the real tune, driven the way
+ * the engine performs them.
  */
 describe('the tune follows the player, end to end', () => {
   let service: NowPlayingService;

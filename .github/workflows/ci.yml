@@ -26,6 +26,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Check docs
+        run: npm run check:docs
+
       - name: Test
         run: npm test
 

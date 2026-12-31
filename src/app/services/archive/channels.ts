@@ -2,9 +2,9 @@
  * The Channels of the surf feature, in the Surfer's cycle order.
  *
  * A Channel is a display name plus the archive.org collections that back it;
- * the list's order is the Surfer's cycle order. Ported from
- * `x86-ad-agent/src/config/channels.py` — the provenance for the data. The
- * coupling between a name and its collections is recorded by the type.
+ * the list's order is the Surfer's cycle order. The provenance for the data is
+ * an earlier channels configuration. The coupling between a name and its
+ * collections is recorded by the type.
  */
 export interface Channel {
   readonly name: string;

@@ -91,8 +91,8 @@ _Avoid_: Applet type, selector kind
 A Feature that triggers a side-effect without opening a Window (Play Radio, toggle Ambience).
 
 **Weather source**:
-A third-party weather display embeddable as an iframe. Current: WS4KP and RetroCast.
-_Avoid_: Weather app, weather widget, WeatherStar (that's one source)
+A third-party weather display embeddable as an iframe. Current: WeatherStar 4000+ (`ws4kp`) and RetroCast (`retro`).
+_Avoid_: Weather app, weather widget, WeatherStar 4000+ (that's one source)
 
 **Surfer**:
 The video-browsing Feature (labeled "Visualizer" on the Desktop): random archive.org videos from the selected Channel.
@@ -115,3 +115,25 @@ _Avoid_: Track, clip, sample
 **Held**:
 The Sound Ambience keeps for the listener — what resumes after Stop, a refused load, or unmute. One Sound at a time; only a Shuffle replaces it.
 _Avoid_: current sound, last played
+
+## Automation
+
+**Automation API**:
+The `window.x86` control surface on the page. It exposes synchronous actions, a state snapshot, events, and a capability manifest.
+_Avoid_: script API, console API, bridge
+
+**Action path**:
+The dotted name an Automation API action is registered under, such as `play` or `ambience.setVolume`.
+_Avoid_: command name, endpoint, method name
+
+**Capability manifest**:
+A versioned JSON description of every Action path with its argument schema, the layout definition schema, and the catalogs of ids and values.
+_Avoid_: capabilities JSON, manifest file
+
+**Layout definition**:
+One declarative description of managed Windows and Webamp, Weather, Surfer, and Ambience state, applied atomically.
+_Avoid_: layout config, layout spec, layout payload
+
+**Preset**:
+A named Layout definition applied by name: `default`, `split`, or `compact`.
+_Avoid_: theme, workspace
