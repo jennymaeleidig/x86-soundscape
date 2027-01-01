@@ -3,7 +3,7 @@ import { DebugElement } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Subject } from 'rxjs';
-import { MenuComponent } from './menu.component';
+import { DecodeHtmlString, MenuComponent } from './menu.component';
 import { AmbienceService } from '../../services/ambience/ambience';
 import { ambienceSounds } from '../../services/ambience/sounds';
 import { PopUpService } from '../../services/pop-up/pop-up.service';
@@ -18,6 +18,13 @@ describe('MenuComponent on Ambience', () => {
   let ambience: AmbienceService;
   let nowPlaying$: Subject<object | undefined>;
   let playback$: Subject<PlaybackState>;
+  let winamp: {
+    play: Mock;
+    pause: Mock;
+    prev: Mock;
+    stop: Mock;
+    next: Mock;
+  };
 
   /** The bar's Now Playing readout, the marquee's one line. */
   const bar = (): string =>
@@ -88,6 +95,13 @@ describe('MenuComponent on Ambience', () => {
     FakeAudio.install();
     playback$ = new Subject<PlaybackState>();
     nowPlaying$ = new Subject();
+    winamp = {
+      play: vi.fn(),
+      pause: vi.fn(),
+      prev: vi.fn(),
+      stop: vi.fn(),
+      next: vi.fn(),
+    };
 
     TestBed.configureTestingModule({
       providers: [
@@ -95,11 +109,7 @@ describe('MenuComponent on Ambience', () => {
         {
           provide: WinampService,
           useValue: {
-            play: vi.fn(),
-            pause: vi.fn(),
-            prev: vi.fn(),
-            stop: vi.fn(),
-            next: vi.fn(),
+            ...winamp,
             playbackState$: playback$,
           },
         },
@@ -296,17 +306,58 @@ describe('MenuComponent on Ambience', () => {
     const elsewhere = ambienceSounds.filter(
       (sound) => sound.path !== held.path,
     );
-    vi
-      .spyOn(Math, 'random')
-      .mockReturnValue(
-        (ambienceSounds.indexOf(elsewhere[0]) + 0.5) / ambienceSounds.length,
-      );
+    vi.spyOn(Math, 'random').mockReturnValue(
+      (ambienceSounds.indexOf(elsewhere[0]) + 0.5) / ambienceSounds.length,
+    );
 
     press('Shuffle');
     expect(ambience.state().sound).toEqual(elsewhere[0]);
     expect(ambience.state().sound).not.toEqual(held);
 
     vi.restoreAllMocks();
+  });
+
+  it('forwards Edit submenu playback controls to WinampService', () => {
+    const editSubmenu = fixture.debugElement.query(
+      By.css('ul[data-submenu="edit"]'),
+    )!;
+    const editItems = editSubmenu.queryAll(By.css('button[role="menuitem"]'));
+
+    const clickEdit = (label: string) => {
+      const item = editItems.find(
+        (candidate) => candidate.nativeElement.textContent.trim() === label,
+      );
+      if (!item) {
+        throw new Error(`the Edit menu shows no item reading "${label}"`);
+      }
+      item.triggerEventHandler('click', {});
+      fixture.detectChanges();
+    };
+
+    clickEdit('Play');
+    expect(winamp.play).toHaveBeenCalledTimes(1);
+
+    clickEdit('Pause');
+    expect(winamp.pause).toHaveBeenCalledTimes(1);
+
+    clickEdit('Previous');
+    expect(winamp.prev).toHaveBeenCalledTimes(1);
+
+    clickEdit('Stop');
+    expect(winamp.stop).toHaveBeenCalledTimes(1);
+
+    clickEdit('Next');
+    expect(winamp.next).toHaveBeenCalledTimes(1);
+  });
+
+  it('decodes HTML entities in the Now Playing readout', () => {
+    nowPlaying$.next({
+      artist: 'Simon &amp; Garfunkel',
+      title: 'Rock &apos;n&apos; Roll &mdash; Live',
+    });
+    fixture.detectChanges();
+
+    expect(bar()).toBe("Simon & Garfunkel - Rock 'n' Roll — Live");
   });
 });
 
@@ -367,6 +418,28 @@ describe('MenuComponent Pop-ups', () => {
       [FeatureId.About],
       [FeatureId.Announcements],
     ]);
+  });
+});
+
+describe('DecodeHtmlString', () => {
+  const pipe = new DecodeHtmlString();
+
+  it('decodes named and numeric HTML entities', () => {
+    expect(
+      pipe.transform(
+        'Tom &amp; Jerry &lt;3&gt; &quot;Live&#39;s&quot; &#8212;',
+      ),
+    ).toBe('Tom & Jerry <3> "Live\'s" —');
+  });
+
+  it('returns plain text unchanged', () => {
+    expect(pipe.transform('soma fm - Groove Salad')).toBe(
+      'soma fm - Groove Salad',
+    );
+  });
+
+  it('returns an empty string for an empty input', () => {
+    expect(pipe.transform('')).toBe('');
   });
 });
 
