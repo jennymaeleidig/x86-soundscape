@@ -42,7 +42,8 @@
             "scripts": [],
             "security": {
               "autoCsp": true
-            }
+            },
+            "allowedCommonJsDependencies": ["jszip"]
           },
           "configurations": {
             "production": {
