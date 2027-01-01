@@ -8,21 +8,41 @@ import { provideHttpClient, withXhr } from '@angular/common/http';
 import { SurferComponent } from './surfer.component';
 import { flushOneVideo, SEARCH_URL } from '../../../testing/archive-http';
 import { CHANNELS } from '../../services/archive/channels';
+import { FeatureId } from '../../services/feature/feature';
+import { MountService } from '../../services/mount/mount';
+import { SurferService } from '../../services/surfer/surfer.service';
+import { DesktopBounds } from '../../services/window/desktop-bounds';
+import { WindowService } from '../../services/window/window.service';
 import { drainMicrotasks, withFakeTimers } from '../../../testing/flush';
 
 describe('SurferComponent', () => {
   let component: SurferComponent;
   let fixture: ComponentFixture<SurferComponent>;
   let httpMock: HttpTestingController;
+  let surfer: SurferService;
+  let windows: WindowService;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [SurferComponent],
-      providers: [provideHttpClient(withXhr()), provideHttpClientTesting()],
+      providers: [
+        provideHttpClient(withXhr()),
+        provideHttpClientTesting(),
+        {
+          provide: MountService,
+          useValue: { mount: vi.fn(() => ({ destroy: vi.fn() })) },
+        },
+        {
+          provide: DesktopBounds,
+          useValue: { element: document.createElement('div') },
+        },
+      ],
     });
     fixture = TestBed.createComponent(SurferComponent);
     component = fixture.componentInstance;
     httpMock = TestBed.inject(HttpTestingController);
+    surfer = TestBed.inject(SurferService);
+    windows = TestBed.inject(WindowService);
   });
 
   afterEach(() => {
@@ -194,7 +214,7 @@ describe('SurferComponent', () => {
     });
   });
 
-  it('keeps auto surf running while the Visualizer is closed and advances on the next tick', async () => {
+  it('suspends auto surf while the Visualizer is closed and preserves auto-surf state for reopen', async () => {
     await loadInitialVideo();
 
     await withFakeTimers(async () => {
@@ -202,13 +222,94 @@ describe('SurferComponent', () => {
       fixture.detectChanges();
       fixture.destroy();
 
+      vi.advanceTimersByTime(15 * 60_000);
+      await drainMicrotasks();
+      expect(surfer.currentChannel().name).toBe('Somewhat Commercial');
+      expect(surfer.autoSurf()).toBe(true);
+      httpMock.expectNone((r) => r.url === SEARCH_URL);
+
+      const reopened = TestBed.createComponent(SurferComponent);
+      reopened.detectChanges();
       vi.advanceTimersByTime(5 * 60_000);
       await drainMicrotasks();
-      expect(component.currentChannel().name).toBe('VHS Vault');
-
+      expect(reopened.componentInstance.currentChannel().name).toBe(
+        'VHS Vault',
+      );
       flushOneVideo(httpMock);
       await drainMicrotasks();
+      reopened.destroy();
     });
+  });
+
+  it('pauses and resumes video playback and auto-surf across WindowService hide and show', async () => {
+    windows.open({
+      id: FeatureId.Visualizer,
+      title: 'Visualizer',
+      window: { shape: 'embed', content: SurferComponent },
+    });
+    await loadInitialVideo();
+
+    const videoEl = fixture.nativeElement.querySelector(
+      'video',
+    ) as HTMLVideoElement;
+    const pauseSpy = vi
+      .spyOn(videoEl, 'pause')
+      .mockImplementation(() => undefined);
+    const playSpy = vi
+      .spyOn(videoEl, 'play')
+      .mockImplementation(() => Promise.reject(new Error('autoplay blocked')));
+
+    await withFakeTimers(async () => {
+      autoToggle()!.click();
+      fixture.detectChanges();
+
+      windows.hide(FeatureId.Visualizer);
+      fixture.detectChanges();
+
+      expect(pauseSpy).toHaveBeenCalledTimes(1);
+      expect(playSpy).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(15 * 60_000);
+      await drainMicrotasks();
+      httpMock.expectNone((r) => r.url === SEARCH_URL);
+
+      windows.show(FeatureId.Visualizer);
+      fixture.detectChanges();
+      await drainMicrotasks();
+
+      expect(playSpy).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(5 * 60_000);
+      await flushScheduledVideo();
+      expect(component.currentChannel().name).toBe('VHS Vault');
+    });
+  });
+
+  it('cancels an in-flight fetch on close and restarts fetching when reopened', async () => {
+    fixture.detectChanges();
+    const pending = httpMock.expectOne(
+      (r) => r.url === SEARCH_URL && r.params.get('rows') === '0',
+    );
+    expect(surfer.loading()).toBe(true);
+
+    fixture.destroy();
+
+    expect(pending.cancelled).toBe(true);
+    expect(surfer.loading()).toBe(false);
+    expect(surfer.video()).toBeNull();
+
+    const reopened = TestBed.createComponent(SurferComponent);
+    reopened.detectChanges();
+    expect(surfer.loading()).toBe(true);
+
+    flushOneVideo(httpMock);
+    await drainMicrotasks();
+    reopened.detectChanges();
+
+    expect(surfer.loading()).toBe(false);
+    expect(reopened.componentInstance.video()).not.toBeNull();
+    expect(reopened.nativeElement.querySelector('video')).not.toBeNull();
+    reopened.destroy();
   });
 
   it('uses an interval chosen before auto surf is turned on', async () => {
