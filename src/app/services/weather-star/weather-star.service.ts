@@ -31,7 +31,7 @@ export class WeatherStarService {
 
   // The non-active app — drives the single toggle button's label/destination.
   readonly otherApp = computed(
-    () => this.apps.find((a) => a.id !== this.activeAppId()) ?? RETRO,
+    () => this.apps.find((a) => a.id !== this.activeApp().id) ?? RETRO,
   );
 
   toggle(): void {
