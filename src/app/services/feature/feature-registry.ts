@@ -73,6 +73,7 @@ export class FeatureRegistry {
           return {
             icon: state.playing ? AMBIENCE_ON_ICON : AMBIENCE_OFF_ICON,
             tooltip: appletLabel(state),
+            pressed: state.playing,
           };
         }),
         activate: () => this.ambience.togglePlayback(),

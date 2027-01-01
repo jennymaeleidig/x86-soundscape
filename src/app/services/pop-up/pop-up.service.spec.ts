@@ -1,4 +1,5 @@
 import type { Mock } from 'vitest';
+import { InteractivityChecker } from '@angular/cdk/a11y';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
@@ -14,6 +15,14 @@ describe('PopUpService', () => {
     beforeEach(() => {
       TestBed.configureTestingModule({});
       service = TestBed.inject(PopUpService);
+    });
+
+    afterEach(() => {
+      service.close();
+      document
+        .querySelectorAll('app-pop-up')
+        .forEach((element) => element.remove());
+      vi.restoreAllMocks();
     });
 
     /** A mounted view shows in the DOM only once change detection runs. */
@@ -123,6 +132,106 @@ describe('PopUpService', () => {
 
       expect(popUp()).toBeNull();
     });
+
+    describe('focus management and ARIA dialog semantics', () => {
+      let trigger: HTMLButtonElement;
+
+      beforeEach(() => {
+        vi.spyOn(InteractivityChecker.prototype, 'isVisible').mockReturnValue(
+          true,
+        );
+        trigger = document.createElement('button');
+        trigger.textContent = 'Menu Trigger';
+        document.body.appendChild(trigger);
+        trigger.focus();
+      });
+
+      afterEach(() => {
+        service.close();
+        trigger.remove();
+        vi.restoreAllMocks();
+      });
+
+      it('renders dialog semantics and moves focus inside the pop-up on open', async () => {
+        open(FeatureId.About);
+        await Promise.resolve();
+
+        const dialog = popUp()?.querySelector('[role="dialog"]');
+        const heading = popUp()?.querySelector('h1');
+
+        expect(dialog?.getAttribute('aria-modal')).toBe('true');
+        expect(heading?.id).toBeTruthy();
+        expect(dialog?.getAttribute('aria-labelledby')).toBe(heading?.id);
+        expect(popUp()?.contains(document.activeElement)).toBe(true);
+      });
+
+      it('restores focus to the trigger when closed via OK button', async () => {
+        open(FeatureId.About);
+        await Promise.resolve();
+        expect(popUp()?.contains(document.activeElement)).toBe(true);
+
+        const ok = Array.from(popUp()?.querySelectorAll('button') ?? []).find(
+          (button) => button.textContent?.trim() === 'OK',
+        );
+        ok?.click();
+        TestBed.inject(ApplicationRef).tick();
+
+        expect(popUp()).toBeNull();
+        expect(document.activeElement).toBe(trigger);
+      });
+
+      it('restores focus to the trigger when closed via backdrop click', async () => {
+        open(FeatureId.About);
+        await Promise.resolve();
+        expect(popUp()?.contains(document.activeElement)).toBe(true);
+
+        popUp()?.firstElementChild?.dispatchEvent(
+          new MouseEvent('click', { bubbles: true }),
+        );
+        TestBed.inject(ApplicationRef).tick();
+
+        expect(popUp()).toBeNull();
+        expect(document.activeElement).toBe(trigger);
+      });
+
+      it('restores focus to the trigger when closed via Escape', async () => {
+        open(FeatureId.Announcements);
+        await Promise.resolve();
+        expect(popUp()?.contains(document.activeElement)).toBe(true);
+
+        pressEscape();
+
+        expect(popUp()).toBeNull();
+        expect(document.activeElement).toBe(trigger);
+      });
+
+      it('preserves focus restoration to the original trigger when one pop-up replaces another', async () => {
+        open(FeatureId.About);
+        await Promise.resolve();
+        expect(popUp()?.contains(document.activeElement)).toBe(true);
+
+        open(FeatureId.Announcements);
+        await Promise.resolve();
+        expect(popUp()?.textContent).toContain('Latest');
+        expect(popUp()?.contains(document.activeElement)).toBe(true);
+
+        pressEscape();
+
+        expect(popUp()).toBeNull();
+        expect(document.activeElement).toBe(trigger);
+      });
+
+      it('handles a saved trigger that was disconnected from the DOM before close', async () => {
+        open(FeatureId.About);
+        await Promise.resolve();
+
+        trigger.remove();
+        pressEscape();
+
+        expect(popUp()).toBeNull();
+        expect(document.activeElement).not.toBe(trigger);
+      });
+    });
   });
 
   describe('with the mount module mocked, for the at-most-one rule', () => {
@@ -160,6 +269,20 @@ describe('PopUpService', () => {
       service.close();
 
       expect(destroy).not.toHaveBeenCalled();
+    });
+
+    it('skips restoring focus when the saved trigger is no longer connected to the DOM', () => {
+      const trigger = document.createElement('button');
+      document.body.appendChild(trigger);
+      trigger.focus();
+
+      service.open(FeatureId.About);
+      trigger.remove();
+      const focusSpy = vi.spyOn(trigger, 'focus');
+
+      service.close();
+
+      expect(focusSpy).not.toHaveBeenCalled();
     });
 
     it('throws when opening a Feature with no Pop-up view', () => {

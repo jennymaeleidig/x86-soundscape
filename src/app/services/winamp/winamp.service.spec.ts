@@ -285,13 +285,13 @@ describe('WinampService transport commands', () => {
     mediaSession = new FakeMediaSession();
     TestBed.configureTestingModule({
       providers: [
-        {
-          provide: WEBAMP_ENGINE_LOADER,
-          useValue: () => Promise.resolve(engine),
-        },
+        { provide: WEBAMP_ENGINE_LOADER, useValue: () => Promise.resolve(engine) },
         // The tune gate follows real wires into Now Playing; only the
         // transport it polls the streams with is a double.
-        { provide: NowPlayingTransport, useValue: new FakeTransport() },
+        {
+          provide: NowPlayingTransport,
+          useValue: new FakeTransport({ silent: true }),
+        },
         // The adapter writes to this session; the spec fires its handlers.
         { provide: MEDIA_SESSION, useValue: mediaSession },
       ],
@@ -590,7 +590,10 @@ describe('WinampService opens no stream before a gesture', () => {
       // part of what is asserted. The only network the tune gate could reach
       // is the transport, which stays a double.
       providers: [
-        { provide: NowPlayingTransport, useValue: new FakeTransport() },
+        {
+          provide: NowPlayingTransport,
+          useValue: new FakeTransport({ silent: true }),
+        },
       ],
     });
     service = TestBed.inject(WinampService);
@@ -604,9 +607,7 @@ describe('WinampService opens no stream before a gesture', () => {
 
   it('constructing the player performs no media request, lists every Station, and leaves no row reading as current', async () => {
     expect(FakeMediaElement.requests).toEqual([]);
-    expect(realEngine.getPlaylistTracks().length).toBe(
-      Stations.stations.length,
-    );
+    expect(realEngine.getPlaylistTracks().length).toBe(Stations.stations.length);
     // The listener's own surfaces: nothing plays, and Now Playing carries no
     // reading — no row is current until a gesture tunes one.
     expect(await firstValueFrom(service.playbackState$)).toBe('none');
@@ -637,7 +638,10 @@ describe('opening a Station link in the real player', () => {
     FakeMediaElement.install();
     TestBed.configureTestingModule({
       providers: [
-        { provide: NowPlayingTransport, useValue: new FakeTransport() },
+        {
+          provide: NowPlayingTransport,
+          useValue: new FakeTransport({ silent: true }),
+        },
       ],
     });
     service = TestBed.inject(WinampService);
@@ -671,7 +675,10 @@ describe('opening a Station link in the real player', () => {
     window.history.replaceState(null, '', `/station/${last.slug}`);
     TestBed.configureTestingModule({
       providers: [
-        { provide: NowPlayingTransport, useValue: new FakeTransport() },
+        {
+          provide: NowPlayingTransport,
+          useValue: new FakeTransport({ silent: true }),
+        },
       ],
     });
     const freshService = TestBed.inject(WinampService);
@@ -755,11 +762,11 @@ describe('WinampService radio automation', () => {
     mediaSession = new FakeMediaSession();
     TestBed.configureTestingModule({
       providers: [
+        { provide: WEBAMP_ENGINE_LOADER, useValue: () => Promise.resolve(engine) },
         {
-          provide: WEBAMP_ENGINE_LOADER,
-          useValue: () => Promise.resolve(engine),
+          provide: NowPlayingTransport,
+          useValue: new FakeTransport({ silent: true }),
         },
-        { provide: NowPlayingTransport, useValue: new FakeTransport() },
         { provide: MEDIA_SESSION, useValue: mediaSession },
       ],
     });
@@ -903,11 +910,11 @@ describe('WinampService window layout', () => {
     mediaSession = new FakeMediaSession();
     TestBed.configureTestingModule({
       providers: [
+        { provide: WEBAMP_ENGINE_LOADER, useValue: () => Promise.resolve(engine) },
         {
-          provide: WEBAMP_ENGINE_LOADER,
-          useValue: () => Promise.resolve(engine),
+          provide: NowPlayingTransport,
+          useValue: new FakeTransport({ silent: true }),
         },
-        { provide: NowPlayingTransport, useValue: new FakeTransport() },
         { provide: MEDIA_SESSION, useValue: mediaSession },
       ],
     });
@@ -1172,7 +1179,10 @@ describe('async engine loading and pre-load adapter behavior', () => {
             return pending;
           },
         },
-        { provide: NowPlayingTransport, useValue: new FakeTransport() },
+        {
+          provide: NowPlayingTransport,
+          useValue: new FakeTransport({ silent: true }),
+        },
         { provide: MEDIA_SESSION, useValue: new FakeMediaSession() },
       ],
     });

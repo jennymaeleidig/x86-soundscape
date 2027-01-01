@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 
+import { announcements } from './announcements';
 import { AnnouncementsComponent } from './announcements.component';
 
 describe('AnnouncementsComponent', () => {
@@ -9,9 +10,10 @@ describe('AnnouncementsComponent', () => {
     fixture.detectChanges();
 
     const entries = fixture.nativeElement.querySelectorAll('.grid > div');
-    expect(entries.length).toBe(7);
-    expect(entries[0].textContent).toContain('Satellaview SoundLink+');
-    expect(entries[6].textContent).toContain('Welcome');
+    expect(entries.length).toBe(announcements.length);
+    announcements.forEach((entry, index) => {
+      expect(entries[index].textContent).toContain(entry.title);
+    });
     expect(fixture.nativeElement.querySelector('.window')).toBeNull();
   });
 });

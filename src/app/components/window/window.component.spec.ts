@@ -85,19 +85,17 @@ describe('WindowComponent', () => {
   it('builds the text frame as a fractional-height, resizable pane with padding', () => {
     show('About', 'text', '50%');
 
-    expect(frame().nativeElement.classList).toContain('w-[min(25%,90vw)]');
-    expect(frame().nativeElement.classList).toContain('resize');
+    expect(frame().nativeElement.getAttribute('data-shape')).toBe('text');
     expect(frame().nativeElement.style.height).toBe('50%');
-    expect(pane().nativeElement.classList).not.toContain('!p-px');
+    expect(pane().nativeElement.getAttribute('data-bleed')).toBe('false');
   });
 
   it('builds the embed frame as auto-sized, capped at the viewport width, bleeding to the edge', () => {
     show('Weather', 'embed');
 
-    expect(frame().nativeElement.classList).toContain('max-w-[90vw]');
-    expect(frame().nativeElement.classList).not.toContain('resize');
+    expect(frame().nativeElement.getAttribute('data-shape')).toBe('embed');
     expect(frame().nativeElement.style.height).toBe('');
-    expect(pane().nativeElement.classList).toContain('!p-px');
+    expect(pane().nativeElement.getAttribute('data-bleed')).toBe('true');
   });
 
   it('applies only the explicit bounds as inline pixels, leaving defaults for the rest', () => {
@@ -234,15 +232,15 @@ describe('WindowComponent', () => {
     expect(pane().nativeElement.firstElementChild).toBe(content);
   });
 
-  it('follows isActive in the active class pair', () => {
+  it('follows isActive in its semantic active state and title bar', () => {
     show('About', 'text', '50%', false);
-    expect(frame().nativeElement.classList).toContain('z-0');
+    expect(frame().nativeElement.getAttribute('data-active')).toBe('false');
     expect(
       fixture.debugElement.query(By.css('.inactive-title-bar')),
     ).toBeTruthy();
 
     show('About', 'text', '50%', true);
-    expect(frame().nativeElement.classList).toContain('z-5');
+    expect(frame().nativeElement.getAttribute('data-active')).toBe('true');
     expect(fixture.debugElement.query(By.css('.title-bar'))).toBeTruthy();
   });
 });

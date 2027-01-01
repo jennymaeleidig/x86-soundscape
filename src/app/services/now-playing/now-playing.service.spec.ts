@@ -53,6 +53,7 @@ describe('NowPlayingService', () => {
 
   afterEach(() => {
     service.stop();
+    vi.restoreAllMocks();
   });
 
   it('shows the Station descriptor at once, for every kind, before any payload arrives', async () => {
@@ -66,7 +67,9 @@ describe('NowPlayingService', () => {
       ];
       for (const station of fixtures) {
         const seen = await readings();
-        transport.queue(transport.deferred().promise);
+        if (station.metadataKind?.kind !== 'none') {
+          transport.queue(transport.deferred().promise);
+        }
         service.tune(station);
         expect(seen.at(-1)).toEqual({
           artist: station.metaData!.artist,
@@ -436,11 +439,10 @@ describe('NowPlayingService', () => {
       await drainMicrotasks(); // a fresh run of failures: logged once again
       expect(warn).toHaveBeenCalledTimes(2);
     });
-    warn.mockRestore();
   });
 
   it('tune and stop discard the old timeline and reset the Stream clock', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     await withFakeTimers(async () => {
       const station = plainStation();
       const seen = await readings();
@@ -469,10 +471,9 @@ describe('NowPlayingService', () => {
       await drainMicrotasks();
       expect(seen.at(-1)).toEqual({ artist: 'Fresh', title: 'Track' });
     });
-    warn.mockRestore();
   });
   it('a direct re-tune resets the Stream clock and discards future timeline entries', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     await withFakeTimers(async () => {
       const station = plainStation();
       const seen = await readings();
@@ -486,7 +487,7 @@ describe('NowPlayingService', () => {
       expect(seen.at(-1)).toEqual({ artist: 'One', title: 'Track' });
 
       vi.advanceTimersByTime(5_000); // t=20
-      transport.queue(icyPayload('Fresh - Track'));
+      transport.queue(icyPayload('Fresh - Track'), undefined);
       service.tune(station); // no stop between tunes
       await drainMicrotasks();
       expect(seen.at(-1)).toEqual({ artist: 'Fresh', title: 'Track' });
@@ -497,7 +498,6 @@ describe('NowPlayingService', () => {
       await drainMicrotasks();
       expect(seen.at(-1)).toEqual({ artist: 'Fresh', title: 'Track' });
     });
-    warn.mockRestore();
   });
 
   it('a re-tune tears the previous tracking down itself and always restarts', async () => {

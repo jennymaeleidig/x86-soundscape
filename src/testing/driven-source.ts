@@ -10,9 +10,12 @@ import {
  */
 export class DrivenSource implements StatusSource {
   now: EnginePlaybackStatus = 'STOPPED';
-  subscribers = 0;
 
   private listeners = new Set<() => void>();
+
+  get subscribers(): number {
+    return this.listeners.size;
+  }
 
   status(): EnginePlaybackStatus {
     return this.now;
@@ -20,10 +23,8 @@ export class DrivenSource implements StatusSource {
 
   subscribe(onChange: () => void): () => void {
     this.listeners.add(onChange);
-    this.subscribers += 1;
     return () => {
       this.listeners.delete(onChange);
-      this.subscribers -= 1;
     };
   }
 

@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 
 import { AmbienceService, levelPercent } from './ambience';
-import { FakeAudio, settle } from '../../../testing/fake-audio';
+import { FakeAudio } from '../../../testing/fake-audio';
+import { drainMicrotasks } from '../../../testing/flush';
 
 describe('AmbienceService', () => {
   let service: AmbienceService;
@@ -14,8 +15,8 @@ describe('AmbienceService', () => {
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
     FakeAudio.restore();
+    vi.restoreAllMocks();
   });
 
   it('1. starts at { null, 0.50, false, false }', () => {
@@ -68,7 +69,7 @@ describe('AmbienceService', () => {
 
     FakeAudio.refusePlay = true;
     service.shuffle();
-    await settle();
+    await drainMicrotasks();
     expect(service.state()).toMatchObject({
       muted: true,
       volume: 0.5,
@@ -155,13 +156,13 @@ describe('AmbienceService', () => {
     FakeAudio.refusePlay = true;
 
     service.play(); // nothing held → a random Sound
-    await settle();
+    await drainMicrotasks();
     const held = service.state().sound;
     expect(held).not.toBeNull();
     expect(service.state()).toMatchObject({ playing: false });
 
     service.play(); // the held Sound
-    await settle();
+    await drainMicrotasks();
     expect(service.state()).toMatchObject({ sound: held, playing: false });
   });
 
@@ -264,7 +265,7 @@ describe('AmbienceService', () => {
     const active = FakeAudio.last;
     const held = service.state().sound;
 
-    await settle();
+    await drainMicrotasks();
 
     expect(service.state()).toMatchObject({ sound: held, playing: true });
     expect(FakeAudio.last).toBe(active);

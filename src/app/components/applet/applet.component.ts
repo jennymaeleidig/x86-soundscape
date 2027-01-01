@@ -40,6 +40,19 @@ export class AppletComponent {
     this.feature.activate();
   }
 
+  /**
+   * Activates the Feature from Enter or Space, ignoring held-key repeats and
+   * clearing any stale pointer drag state from a prior drag.
+   */
+  activateFromKeyboard(event: Event) {
+    event.preventDefault();
+    if ('repeat' in event && event.repeat === true) {
+      return;
+    }
+    this.drag.beginGesture();
+    this.feature.activate();
+  }
+
   setMoving() {
     this.drag.setMoving(true);
   }

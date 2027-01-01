@@ -8,6 +8,9 @@ import {
   ChangeDetectionStrategy,
 } from '@angular/core';
 import { NgComponentOutlet } from '@angular/common';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
+
+let nextHeadingId = 0;
 
 /**
  * One dialog in front of the page: its heading, its Feature's own content, and
@@ -18,12 +21,14 @@ import { NgComponentOutlet } from '@angular/common';
 @Component({
   selector: 'app-pop-up',
   standalone: true,
-  imports: [NgComponentOutlet],
+  imports: [NgComponentOutlet, CdkTrapFocus],
   templateUrl: './pop-up.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './pop-up.component.css',
 })
 export class PopUpComponent {
+  readonly headingId = `pop-up-heading-${nextHeadingId++}`;
+
   /** The heading the Pop-up prints, owned by the shape the Feature declares. */
   @Input({ required: true }) title!: string;
 

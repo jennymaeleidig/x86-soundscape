@@ -8,9 +8,12 @@ import { WindowBoxes, WindowSource } from '../app/services/winamp/group-size';
 export class DrivenWindows implements WindowSource {
   boxes: WindowBoxes = {};
   doubledValue = false;
-  subscribers = 0;
 
   private listeners = new Set<() => void>();
+
+  get subscribers(): number {
+    return this.listeners.size;
+  }
 
   windows(): WindowBoxes {
     return this.boxes;
@@ -22,10 +25,8 @@ export class DrivenWindows implements WindowSource {
 
   subscribe(onChange: () => void): () => void {
     this.listeners.add(onChange);
-    this.subscribers += 1;
     return () => {
       this.listeners.delete(onChange);
-      this.subscribers -= 1;
     };
   }
 
