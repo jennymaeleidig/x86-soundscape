@@ -77,6 +77,7 @@ interface QueuedMutation {
 @Injectable({ providedIn: 'root' })
 export class AutomationService implements OnDestroy {
   private ready = false;
+  private initialising = false;
   private destroyed = false;
   private readonly queue: QueuedMutation[] = [];
   private readonly readyWaiters: ((state: AutomationState) => void)[] = [];
@@ -163,7 +164,21 @@ export class AutomationService implements OnDestroy {
     }
   }
 
-  private initialise(): void {
+  private async initialise(): Promise<void> {
+    if (this.destroyed || this.ready || this.initialising) return;
+    this.initialising = true;
+    try {
+      await Promise.all([
+        this.winamp.whenReady(),
+        this.stationLinks.whenReady(),
+      ]);
+    } catch (error) {
+      this.initialising = false;
+      if (!this.destroyed) {
+        this.reportError('initialise', error);
+      }
+      return;
+    }
     if (this.destroyed || this.ready) return;
     this.stationLinks.init();
     const pending = this.queue.splice(0);
