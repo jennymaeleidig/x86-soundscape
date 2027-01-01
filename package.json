@@ -13,6 +13,7 @@
     "lint": "eslint .",
     "check:docs": "node scripts/check-docs.mjs",
     "check:bundle": "node scripts/check-bundle.mjs",
+    "test:scripts": "node --test scripts/*.test.mjs",
     "pretty": "prettier --write \"./**/*.{js,jsx,mjs,cjs,ts,tsx,json}\""
   },
   "private": true,
