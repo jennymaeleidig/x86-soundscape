@@ -92,3 +92,11 @@ globals['AudioNode'] ??= class NoopAudioNode {
     return undefined;
   }
 };
+
+// jsdom ships stubs for alert() and HTMLMediaElement.play()/pause() that print
+// "Not implemented" errors to stderr when webamp interacts with them.
+globals['alert'] = () => undefined;
+if (typeof HTMLMediaElement !== 'undefined') {
+  HTMLMediaElement.prototype.play = () => Promise.resolve();
+  HTMLMediaElement.prototype.pause = () => undefined;
+}

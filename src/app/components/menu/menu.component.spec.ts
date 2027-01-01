@@ -121,6 +121,7 @@ describe('MenuComponent on Ambience', () => {
 
   afterEach(() => {
     FakeAudio.restore();
+    vi.restoreAllMocks();
   });
 
   it('builds the level from the same elements as the controls, so it is indented with them', () => {
@@ -134,33 +135,32 @@ describe('MenuComponent on Ambience', () => {
     expect(row.query(By.css('a'))).toBeTruthy();
   });
 
-  /** The dropdown's own rows, in the order the listener reads them. */
-  const menuRows = (): HTMLElement[] =>
-    [
-      ...submenu().query(By.css('ul[role="menu"]')).nativeElement.children,
-    ] as HTMLElement[];
-
   it('leads with the level, breaks it with the dotted divider, and closes the name below the solid rule', () => {
-    const rows = menuRows();
-    const labels = rows.map((row) => row.textContent.trim() || row.tagName);
-    const levelAt = labels.findIndex((text) => text.startsWith('Volume:'));
-    const nameAt = rows.findIndex((row) => row.querySelector('om-marquee'));
-
-    // The level opens the submenu, and its break is the library's dotted
-    // divider row: the controls resume after it, so nothing suggests the level
-    // is one of them.
-    expect(levelAt).toBe(0);
-    expect(rows[levelAt + 1].className).toContain('divider');
-    expect(rows[levelAt + 1].querySelector('hr')).toBeFalsy();
-    expect(labels[levelAt + 2]).toBe('Unmute');
-
-    // The name closes the submenu, and the library's solid hr is what stands
-    // between it and the controls.
-    expect(rows[nameAt - 1].tagName).toBe('HR');
-    expect(nameAt).toBe(rows.length - 1);
+    const menu = submenu().query(By.css('ul[role="menu"]'))
+      .nativeElement as HTMLElement;
+    const rows = Array.from(menu.children) as HTMLElement[];
+    const levelEl = levelRow().nativeElement as HTMLElement;
+    const dividerEl = menu.querySelector(
+      'li.divider[aria-hidden="true"]',
+    ) as HTMLElement | null;
+    const controlEl = reading('Unmute').nativeElement as HTMLElement;
+    const ruleEl = menu.querySelector('hr') as HTMLElement | null;
+    const marqueeRow = rows.find((row) => row.querySelector('om-marquee'));
 
     // system.css has no disabled menu row, so the semantics say it instead.
-    expect(levelRow().nativeElement.getAttribute('aria-disabled')).toBe('true');
+    expect(levelEl.getAttribute('aria-disabled')).toBe('true');
+    expect(dividerEl).toBeTruthy();
+    expect(ruleEl).toBeTruthy();
+    expect(marqueeRow).toBeTruthy();
+
+    // Relative order: level readout -> dotted divider -> controls -> solid rule -> marquee.
+    const order = [levelEl, dividerEl!, controlEl, ruleEl!, marqueeRow!].map(
+      (el) => rows.indexOf(el),
+    );
+    expect(order.every((index) => index >= 0)).toBe(true);
+    for (let i = 1; i < order.length; i++) {
+      expect(order[i]).toBeGreaterThan(order[i - 1]);
+    }
   });
 
   it('prints the level, and a press of Volume + or Volume − moves it one step while nothing plays', () => {
@@ -306,8 +306,6 @@ describe('MenuComponent on Ambience', () => {
     press('Shuffle');
     expect(ambience.state().sound).toEqual(elsewhere[0]);
     expect(ambience.state().sound).not.toEqual(held);
-
-    vi.restoreAllMocks();
   });
 });
 

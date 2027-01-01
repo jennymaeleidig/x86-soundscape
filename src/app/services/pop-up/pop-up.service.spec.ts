@@ -16,6 +16,14 @@ describe('PopUpService', () => {
       service = TestBed.inject(PopUpService);
     });
 
+    afterEach(() => {
+      service.close();
+      document
+        .querySelectorAll('app-pop-up')
+        .forEach((element) => element.remove());
+      vi.restoreAllMocks();
+    });
+
     /** A mounted view shows in the DOM only once change detection runs. */
     const open = (id: FeatureId) => {
       service.open(id);

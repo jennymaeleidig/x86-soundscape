@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 
 import { AmbienceService } from './ambience';
-import { FakeAudio, settle } from '../../../testing/fake-audio';
+import { FakeAudio } from '../../../testing/fake-audio';
+import { drainMicrotasks } from '../../../testing/flush';
 
 describe('AmbienceService', () => {
   let service: AmbienceService;
@@ -15,6 +16,7 @@ describe('AmbienceService', () => {
 
   afterEach(() => {
     FakeAudio.restore();
+    vi.restoreAllMocks();
   });
 
   it('1. starts at { null, 0.50, false, false }', () => {
@@ -67,7 +69,7 @@ describe('AmbienceService', () => {
 
     FakeAudio.refusePlay = true;
     service.shuffle();
-    await settle();
+    await drainMicrotasks();
     expect(service.state()).toMatchObject({
       muted: true,
       volume: 0.5,
@@ -142,8 +144,6 @@ describe('AmbienceService', () => {
 
     service.shuffle();
     expect(service.state().sound).not.toBe(held);
-
-    vi.restoreAllMocks();
   });
 
   it('8. a refused play is an ordinary state on both play paths, and no rejection escapes', async () => {
@@ -152,13 +152,13 @@ describe('AmbienceService', () => {
     FakeAudio.refusePlay = true;
 
     service.play(); // nothing held → a random Sound
-    await settle();
+    await drainMicrotasks();
     const held = service.state().sound;
     expect(held).not.toBeNull();
     expect(service.state()).toMatchObject({ playing: false });
 
     service.play(); // the held Sound
-    await settle();
+    await drainMicrotasks();
     expect(service.state()).toMatchObject({ sound: held, playing: false });
   });
 
