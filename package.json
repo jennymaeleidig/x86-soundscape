@@ -9,6 +9,7 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "test:watch": "ng test --watch",
+    "test:coverage": "ng test --coverage",
     "lint": "eslint .",
     "check:docs": "node scripts/check-docs.mjs",
     "pretty": "prettier --write \"./**/*.{js,jsx,mjs,cjs,ts,tsx,json}\""
@@ -35,11 +36,12 @@
     "webamp": "^2.3.1"
   },
   "devDependencies": {
-    "@angular-devkit/build-angular": "^22.3.0",
     "@angular/build": "^22.3.0",
     "@angular/cli": "^22.3.0",
     "@angular/compiler-cli": "^22.3.0",
     "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.1",
     "angular-cli-ghpages": "^3.1.2",
     "angular-eslint": "^22.8.0",
     "eslint": "^10.15.0",
