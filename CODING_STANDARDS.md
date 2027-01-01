@@ -24,8 +24,11 @@ for a solid rule.
 
 Standalone components only, one per folder as `src/app/components/<name>/<name>.component.{ts,html,css}`
 with its spec beside it. Services are one module per domain under `src/app/services/<domain>/`, with plain
-domain modules beside the `@Injectable`. Static data lives in TypeScript next to its consumer; `assets/` is
-only for files a browser fetches and the applet definitions.
+domain modules beside the `@Injectable`. Static data lives in TypeScript next to its consumer — or under
+`src/app/data/` (for example `src/app/data/stations.ts`) when shared across consumers — and `assets/` is
+only for files a browser fetches (media, icons, skins, and served JSON). Desktop Feature and Applet
+definitions live in `FeatureRegistry` at `src/app/services/feature/feature-registry.ts`, which references
+browser-fetched icon files under `src/assets/images/` by path.
 
 Shared state is one published signal owned by the module whose state it is: a private signal with
 `readonly state = ...asReadonly()`. Consumers derive with `computed`, never a getter or method the template

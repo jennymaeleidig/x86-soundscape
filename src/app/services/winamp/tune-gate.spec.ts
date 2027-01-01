@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { Subject } from 'rxjs';
-import Stations, { Station } from '../../data/stations';
+import { Subject, Subscription } from 'rxjs';
+import type { Station } from '../../data/stations';
 import { DrivenSource } from '../../../testing/driven-source';
 import { FakeTransport } from '../../../testing/fake-transport';
 import { drainMicrotasks, withFakeTimers } from '../../../testing/flush';
@@ -58,12 +58,14 @@ class RecordingTune implements TuneGate {
 }
 
 describe('the player drives Now Playing', () => {
+  const catalog = [plainStation()];
+
   it('a track change tunes the Station it carries', () => {
     const engine = new DrivenEngine();
     const tune = new RecordingTune();
-    wireTuneGate(engine, new Subject<PlaybackState>(), Stations.stations, tune);
+    wireTuneGate(engine, new Subject<PlaybackState>(), catalog, tune);
 
-    const expected = Stations.stations[2];
+    const expected = catalog[0];
     engine.change(engineTrack(expected));
     expect(tune.calls).toEqual(['tune']);
     expect(tune.tuned[0]).toBe(expected);
@@ -72,7 +74,7 @@ describe('the player drives Now Playing', () => {
   it("the hook's no track decides nothing: a pause and a stop fire it alike, so neither stops the tune here", () => {
     const engine = new DrivenEngine();
     const tune = new RecordingTune();
-    wireTuneGate(engine, new Subject<PlaybackState>(), Stations.stations, tune);
+    wireTuneGate(engine, new Subject<PlaybackState>(), catalog, tune);
 
     engine.change(null);
     expect(tune.calls).toEqual([]);
@@ -81,7 +83,7 @@ describe('the player drives Now Playing', () => {
   it('a playing track that is no Station is nothing to tune: the tune is released', () => {
     const engine = new DrivenEngine();
     const tune = new RecordingTune();
-    wireTuneGate(engine, new Subject<PlaybackState>(), Stations.stations, tune);
+    wireTuneGate(engine, new Subject<PlaybackState>(), catalog, tune);
 
     engine.change({ url: 'https://example.com/not-a-station.mp3' });
     expect(tune.calls).toEqual(['stop']);
@@ -91,7 +93,7 @@ describe('the player drives Now Playing', () => {
     const engine = new DrivenEngine();
     const tune = new RecordingTune();
     const states = new Subject<PlaybackState>();
-    wireTuneGate(engine, states, Stations.stations, tune);
+    wireTuneGate(engine, states, catalog, tune);
 
     states.next('playing');
     states.next('paused');
@@ -110,6 +112,15 @@ describe('the tune follows the player, end to end', () => {
   let source: DrivenSource;
   let engine: DrivenEngine;
   let seen: (NowPlaying | undefined)[];
+  let gate: { unsubscribe(): void } | undefined;
+  let nowPlayingSub: Subscription | undefined;
+
+  const secondStation = () =>
+    plainStation({
+      slug: 'second-icy-station',
+      metaData: { artist: 'Second ICY Radio', title: 'Second Stream' },
+      url: 'https://ice.example/icy-second',
+    });
 
   beforeEach(() => {
     transport = new FakeTransport();
@@ -121,14 +132,39 @@ describe('the tune follows the player, end to end', () => {
     source = new DrivenSource();
     engine = new DrivenEngine();
     seen = [];
-    service.nowPlaying$.subscribe((reading) => seen.push(reading));
-    wireTuneGate(
-      engine,
-      playbackState$(source, 60_000),
-      Stations.stations,
-      service,
+    nowPlayingSub = service.nowPlaying$.subscribe((reading) =>
+      seen.push(reading),
     );
   });
+
+  afterEach(() => {
+    gate?.unsubscribe();
+    gate = undefined;
+    nowPlayingSub?.unsubscribe();
+    nowPlayingSub = undefined;
+    service.stop();
+  });
+
+  /** Wire the tune gate inside fake timers so the 60s poll never leaks a real interval. */
+  const withWiredGate = (
+    stations: readonly Station[],
+    body: () => Promise<void>,
+  ) =>
+    withFakeTimers(async () => {
+      gate = wireTuneGate(
+        engine,
+        playbackState$(source, 60_000),
+        stations,
+        service,
+      );
+      try {
+        await body();
+      } finally {
+        gate.unsubscribe();
+        gate = undefined;
+        service.stop();
+      }
+    });
 
   /** Fire the coalesced read, then let whatever it started settle. */
   const settle = async () => {
@@ -143,9 +179,8 @@ describe('the tune follows the player, end to end', () => {
     ).length;
 
   it('pausing freezes the reading while polls keep tracking; resume matches the audio and follows delayed crossings', async () => {
-    await withFakeTimers(async () => {
-      const station = plainStation();
-
+    const station = plainStation();
+    await withWiredGate([station], async () => {
       // t=0: skipping to the Station starts it playing.
       transport.queue(icyPayload('One - Track'));
       engine.change(engineTrack(station));
@@ -157,9 +192,11 @@ describe('the tune follows the player, end to end', () => {
 
       // t=10: the listener pauses. The reading stands, but polling continues.
       vi.advanceTimersByTime(10_000);
+      const cancelledBeforePause = transport.cancelled;
       source.now = 'PAUSED';
       source.notify();
       await settle();
+      expect(transport.cancelled).toBe(cancelledBeforePause);
       expect(seen.at(-1)).toEqual({ artist: 'One', title: 'Track' });
 
       // t=15: Two airs and the hidden poll records it; the bar stays One.
@@ -199,9 +236,8 @@ describe('the tune follows the player, end to end', () => {
   });
 
   it('stopping, closing the player and the stream ending each release the tune and clear the bar', async () => {
-    await withFakeTimers(async () => {
-      const station = plainStation();
-
+    const station = plainStation();
+    await withWiredGate([station], async () => {
       // Skin Stop: the hook fires no track (it cannot tell a pause from a
       // stop), the state reaches none, and none stops the tune.
       transport.queue(icyPayload('Artist - Title'));
@@ -209,11 +245,12 @@ describe('the tune follows the player, end to end', () => {
       source.now = 'PLAYING';
       source.notify();
       await settle();
+      const cancelledBeforeStop = transport.cancelled;
       source.now = 'STOPPED';
       source.notify();
       await settle();
       expect(seen.at(-1)).toBeUndefined();
-      expect(transport.cancelled).toBeGreaterThan(0);
+      expect(transport.cancelled).toBe(cancelledBeforeStop + 1);
 
       // Closing the player: CLOSED reads none, the tune is released, and the
       // closed player performs no polling however long the clock runs.
@@ -222,10 +259,12 @@ describe('the tune follows the player, end to end', () => {
       source.now = 'PLAYING';
       source.notify();
       await settle();
+      const cancelledBeforeClose = transport.cancelled;
       source.now = 'CLOSED';
       source.notify();
       await settle();
       expect(seen.at(-1)).toBeUndefined();
+      expect(transport.cancelled).toBe(cancelledBeforeClose + 1);
       vi.advanceTimersByTime(120_000);
       await drainMicrotasks();
       expect(attemptsFor(station)).toBe(2); // only the two play gestures fetched
@@ -236,17 +275,18 @@ describe('the tune follows the player, end to end', () => {
       source.now = 'PLAYING';
       source.notify();
       await settle();
+      const cancelledBeforeEnd = transport.cancelled;
       source.now = 'ENDED';
       source.notify();
       await settle();
       expect(seen.at(-1)).toBeUndefined();
+      expect(transport.cancelled).toBe(cancelledBeforeEnd + 1);
     });
   });
 
   it('a tune that begins while the player is already paused still tracks internally and later matches the audio', async () => {
-    await withFakeTimers(async () => {
-      const station = plainStation();
-
+    const station = plainStation();
+    await withWiredGate([station], async () => {
       // The player is already paused before the tune starts.
       source.now = 'PAUSED';
       source.notify();
@@ -286,12 +326,9 @@ describe('the tune follows the player, end to end', () => {
   });
 
   it('Next and Previous while paused tune the new Station and play it, and the gate adds no duplicate attempt', async () => {
-    await withFakeTimers(async () => {
-      const first = plainStation();
-      const second = Stations.stations.find(
-        (candidate) => candidate !== first,
-      )!;
-
+    const first = plainStation();
+    const second = secondStation();
+    await withWiredGate([first, second], async () => {
       transport.queue(icyPayload('First - Track'));
       engine.change(engineTrack(first));
       source.now = 'PLAYING';
@@ -315,12 +352,9 @@ describe('the tune follows the player, end to end', () => {
   });
 
   it('skipping mid-tune to another Station starts a fresh clock and timeline, so old entries never surface', async () => {
-    await withFakeTimers(async () => {
-      const first = plainStation();
-      const second = Stations.stations.find(
-        (candidate) => candidate !== first,
-      )!;
-
+    const first = plainStation();
+    const second = secondStation();
+    await withWiredGate([first, second], async () => {
       transport.queue(icyPayload('One - Track'));
       engine.change(engineTrack(first));
       source.now = 'PLAYING';

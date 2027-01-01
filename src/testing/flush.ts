@@ -1,9 +1,6 @@
-/**
- * Lets every microtask a test scheduled land before the assertion: two task
- * hops cover the coalesced read and the publish.
- */
 import { vi } from 'vitest';
 
+/** Schedules one setTimeout(resolve, 0) turn so queued microtasks settle before assertions. */
 export const flush = () =>
   new Promise<void>((resolve) => setTimeout(resolve, 0));
 

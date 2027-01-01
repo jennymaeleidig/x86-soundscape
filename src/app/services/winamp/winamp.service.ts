@@ -67,10 +67,11 @@ export class WinampService implements OnDestroy {
 
   /**
    * The player drives Now Playing: a track change tunes the Station it
-   * carries, and the playback state gates the tune — playing resumes the
-   * poller, pausing suspends it with the reading standing, and none (stop,
-   * close, the stream's end) stops it and clears the bar. The hook's "no
-   * track" fires for a pause and a stop alike, so it decides nothing here.
+   * carries, and the playback state gates the tune. Playing resumes the
+   * Stream clock, pausing freezes it with the reading standing while polling
+   * continues for the timeline, and none (stop, close, the stream's end)
+   * stops the tune and clears the bar. The hook's "no track" fires for a
+   * pause and a stop alike, so it decides nothing here.
    *
    * This is the wiring's release handle: it unsubscribes the playback state
    * and the engine's track-change hook together. Kept, not dropped — what
