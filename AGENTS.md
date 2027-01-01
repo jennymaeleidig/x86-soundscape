@@ -15,3 +15,13 @@ Single-context — one `GLOSSARY.md` + `docs/adr/` at repo root. See `docs/agent
 ### Coding standards
 
 Read `CODING_STANDARDS.md` before writing or reviewing code.
+
+### Local verification
+
+Run the same checks as `.github/workflows/ci.yml` before pushing:
+
+- `npm run lint`
+- `npm run check:docs`
+- `npm run test:coverage`
+- `npm run build -- --stats-json` (also runs `postbuild` to copy and verify `404.html`)
+- `npm run check:bundle`
