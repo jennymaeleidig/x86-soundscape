@@ -209,7 +209,9 @@ const UNKNOWN_STATION: Station = {
 
 function createAdapter(stations: readonly Station[] = Stations.stations) {
   const engine = new FakeEngine(stations);
-  const adapter = new WebampAdapter(engine as unknown as Engine);
+  const adapter = new WebampAdapter(() =>
+    Promise.resolve(engine as unknown as Engine),
+  );
   return { engine, adapter };
 }
 
