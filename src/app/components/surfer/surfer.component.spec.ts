@@ -430,4 +430,61 @@ describe('SurferComponent', () => {
     expect(wrapper).not.toBeNull();
     expect(wrapper.querySelector('video')).not.toBeNull();
   });
+
+  it('shows Loading... in #surf-info-container before load, then Now Playing text and title after load', async () => {
+    fixture.detectChanges();
+
+    const infoContainer = fixture.nativeElement.querySelector(
+      '#surf-info-container',
+    ) as HTMLElement;
+    expect(infoContainer).not.toBeNull();
+
+    const loadingItems = infoContainer.querySelectorAll('.item');
+    expect(loadingItems.length).toBeGreaterThan(0);
+    for (const item of loadingItems) {
+      expect(item.textContent?.trim()).toBe('Loading...');
+      expect(item.getAttribute('title')).toBeNull();
+    }
+
+    flushOneVideo(httpMock);
+    await drainMicrotasks();
+    fixture.detectChanges();
+
+    const expectedTooltip =
+      'Now Playing: No title available by Unknown uploader on the Somewhat Commercial channel.';
+    const loadedItems = infoContainer.querySelectorAll('.item');
+    expect(loadedItems.length).toBeGreaterThan(0);
+    for (const item of loadedItems) {
+      expect(item.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+        expectedTooltip,
+      );
+      expect(item.getAttribute('title')).toBe(expectedTooltip);
+    }
+
+    // Surfing to the next channel returns to Loading... and then updates to the new channel.
+    surfButton().click();
+    fixture.detectChanges();
+
+    const surfingItems = infoContainer.querySelectorAll('.item');
+    expect(surfingItems.length).toBeGreaterThan(0);
+    for (const item of surfingItems) {
+      expect(item.textContent?.trim()).toBe('Loading...');
+      expect(item.getAttribute('title')).toBeNull();
+    }
+
+    flushOneVideo(httpMock);
+    await drainMicrotasks();
+    fixture.detectChanges();
+
+    const nextExpectedTooltip =
+      'Now Playing: No title available by Unknown uploader on the VHS Vault channel.';
+    const nextLoadedItems = infoContainer.querySelectorAll('.item');
+    expect(nextLoadedItems.length).toBeGreaterThan(0);
+    for (const item of nextLoadedItems) {
+      expect(item.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+        nextExpectedTooltip,
+      );
+      expect(item.getAttribute('title')).toBe(nextExpectedTooltip);
+    }
+  });
 });
