@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import type Webamp from 'webamp';
+import type Webamp from 'webamp/lazy';
 import { firstValueFrom } from 'rxjs';
 import Stations from '../../data/stations';
 import { FakeMediaElement } from '../../../testing/fake-media-element';
@@ -8,17 +8,14 @@ import { FakeMediaSession } from '../../../testing/fake-media-session';
 import { MEDIA_SESSION } from './media-session';
 import { NowPlayingService } from '../now-playing/now-playing.service';
 import { NowPlayingTransport } from '../now-playing/transport';
-import { WEBAMP_ENGINE, WinampService } from './winamp.service';
+import { WEBAMP_ENGINE_LOADER, WinampService } from './winamp.service';
 import { StationLinkService } from '../station-link/station-link.service';
 import { EngineTrack } from './tune-gate';
-import { visiblePlaylistRows } from './webamp-adapter';
+import { WebampAdapter, visiblePlaylistRows } from './webamp-adapter';
 import type { EnginePlaybackStatus } from './playback-state';
+import { defaultWinampWindows } from './layout';
 
-/**
- * The engine, as far as the wrapper's transport commands reach: the status
- * the guarded verbs read and the verbs they may call. `store.subscribe` and
- * `onTrackDidChange` stand in for the wires the tune gate follows.
- */
+/** Minimal store snapshot of playlist, tracks, display, and windows held by FakeEngine. */
 interface FakeStoreState {
   playlist: {
     trackOrder: number[];
@@ -55,10 +52,17 @@ interface FakeStoreState {
 class FakeEngine {
   status: EnginePlaybackStatus = 'STOPPED';
   calls: string[] = [];
+  tracksToPlayCalls: unknown[][] = [];
   actions: Record<string, unknown>[] = [];
+  storeUnsubscribes = 0;
+  trackUnsubscribes = 0;
   private trackCallback: ((track: EngineTrack | null) => void) | undefined;
   private listeners = new Set<() => void>();
   private state: FakeStoreState = initialState();
+
+  get activeStoreListeners(): number {
+    return this.listeners.size;
+  }
 
   getPlayerMediaStatus(): EnginePlaybackStatus {
     return this.status;
@@ -66,8 +70,9 @@ class FakeEngine {
   play(): void {
     this.calls.push('play');
   }
-  setTracksToPlay(): void {
+  setTracksToPlay(tracks: unknown[]): void {
     this.calls.push('setTracks');
+    this.tracksToPlayCalls.push(tracks);
   }
   setCurrentTrack(id: number): void {
     this.calls.push('setCurrentTrack');
@@ -131,7 +136,11 @@ class FakeEngine {
     getState: () => this.state,
     subscribe: (cb: () => void) => {
       this.listeners.add(cb);
-      return () => this.listeners.delete(cb);
+      return () => {
+        if (this.listeners.delete(cb)) {
+          this.storeUnsubscribes += 1;
+        }
+      };
     },
     dispatch: (action: {
       type: string;
@@ -201,7 +210,12 @@ class FakeEngine {
   }
   onTrackDidChange(cb: (track: EngineTrack | null) => void): () => void {
     this.trackCallback = cb;
-    return () => undefined;
+    return () => {
+      this.trackUnsubscribes += 1;
+      if (this.trackCallback === cb) {
+        this.trackCallback = undefined;
+      }
+    };
   }
 }
 
@@ -265,13 +279,13 @@ let mediaSession: FakeMediaSession;
 describe('WinampService transport commands', () => {
   let service: WinampService;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     window.history.replaceState(null, '', '/');
     engine = new FakeEngine();
     mediaSession = new FakeMediaSession();
     TestBed.configureTestingModule({
       providers: [
-        { provide: WEBAMP_ENGINE, useValue: engine },
+        { provide: WEBAMP_ENGINE_LOADER, useValue: () => Promise.resolve(engine) },
         // The tune gate follows real wires into Now Playing; only the
         // transport it polls the streams with is a double.
         { provide: NowPlayingTransport, useValue: new FakeTransport() },
@@ -280,6 +294,7 @@ describe('WinampService transport commands', () => {
       ],
     });
     service = TestBed.inject(WinampService);
+    await service.whenReady();
   });
 
   it('lets a second Pause stand — it does not resume', () => {
@@ -489,6 +504,69 @@ describe('WinampService transport commands', () => {
     expect(engine.selectedUrls()).toEqual([target.url]);
     expect(window.location.pathname).toBe(`/station/${target.slug}`);
   });
+
+  it('reopenWinamp forwards to the engine reopen verb', () => {
+    service.reopenWinamp();
+    expect(engine.calls).toEqual(['reopen']);
+  });
+
+  it('stop forwards to the engine stop verb', () => {
+    service.stop();
+    expect(engine.calls).toEqual(['stop']);
+  });
+
+  it('Play Radio passes the full Stations catalog to setTracksToPlay when nothing is selected', () => {
+    service.playRadio();
+    expect(engine.calls).toEqual(['reopen', 'setTracks', 'play']);
+    expect(engine.tracksToPlayCalls).toEqual([Stations.stations]);
+  });
+
+  it('publishes groupSize$ from open engine windows and updates when windows change', async () => {
+    const sizes: ({ width: number; height: number } | null)[] = [];
+    const sub = service.groupSize$.subscribe((size) => sizes.push(size));
+
+    expect(sizes.at(-1)).toEqual({ width: 275, height: 116 });
+
+    service.setWindowPositions({
+      main: { x: 0, y: 0 },
+      equalizer: { x: 0, y: 116 },
+      playlist: { x: 0, y: 232 },
+    });
+    await Promise.resolve();
+    expect(sizes.at(-1)).toEqual({ width: 275, height: 348 });
+
+    service.closeWinampWindow('main');
+    service.closeWinampWindow('equalizer');
+    service.closeWinampWindow('playlist');
+    await Promise.resolve();
+    expect(sizes.at(-1)).toBeNull();
+
+    sub.unsubscribe();
+  });
+
+  it('wires the OS widget play, previoustrack and nexttrack handlers through WinampService', () => {
+    engine.emitTrack(Stations.stations[0].url);
+    engine.status = 'PAUSED';
+
+    mediaSession.handlers.get('play')!();
+    mediaSession.handlers.get('previoustrack')!();
+    mediaSession.handlers.get('nexttrack')!();
+
+    expect(engine.calls).toEqual(['play', 'prev', 'next']);
+  });
+
+  it('ngOnDestroy unsubscribes the tune gate and clears all Media Session handlers', () => {
+    const listenersBefore = engine.activeStoreListeners;
+    expect(listenersBefore).toBeGreaterThan(0);
+    expect(mediaSession.handlers.size).toBe(4);
+
+    service.ngOnDestroy();
+
+    expect(engine.trackUnsubscribes).toBe(1);
+    expect(engine.storeUnsubscribes).toBe(1);
+    expect(engine.activeStoreListeners).toBe(listenersBefore - 1);
+    expect(mediaSession.handlers.size).toBe(0);
+  });
 });
 
 /**
@@ -499,8 +577,9 @@ describe('WinampService transport commands', () => {
  */
 describe('WinampService opens no stream before a gesture', () => {
   let service: WinampService;
+  let realEngine: Webamp;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     window.history.replaceState(null, '', '/');
     FakeMediaElement.install();
     TestBed.configureTestingModule({
@@ -512,6 +591,7 @@ describe('WinampService opens no stream before a gesture', () => {
       ],
     });
     service = TestBed.inject(WinampService);
+    realEngine = await service.whenReady();
   });
 
   afterEach(() => {
@@ -521,8 +601,7 @@ describe('WinampService opens no stream before a gesture', () => {
 
   it('constructing the player performs no media request, lists every Station, and leaves no row reading as current', async () => {
     expect(FakeMediaElement.requests).toEqual([]);
-    const engine = TestBed.inject(WEBAMP_ENGINE);
-    expect(engine.getPlaylistTracks().length).toBe(Stations.stations.length);
+    expect(realEngine.getPlaylistTracks().length).toBe(Stations.stations.length);
     // The listener's own surfaces: nothing plays, and Now Playing carries no
     // reading — no row is current until a gesture tunes one.
     expect(await firstValueFrom(service.playbackState$)).toBe('none');
@@ -532,7 +611,7 @@ describe('WinampService opens no stream before a gesture', () => {
   });
 
   it('the playlist repeats, so Next on the last Station wraps rather than ending the broadcast', () => {
-    expect(TestBed.inject(WEBAMP_ENGINE).isRepeatEnabled()).toBe(true);
+    expect(realEngine.isRepeatEnabled()).toBe(true);
   });
 
   it('the first Play is the gesture: it tunes the first Station and is the first media request', () => {
@@ -548,7 +627,7 @@ describe('opening a Station link in the real player', () => {
   let service: WinampService;
   let engine: Webamp;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     window.history.replaceState(null, '', `/station/${shared.slug}`);
     FakeMediaElement.install();
     TestBed.configureTestingModule({
@@ -557,8 +636,8 @@ describe('opening a Station link in the real player', () => {
       ],
     });
     service = TestBed.inject(WinampService);
+    engine = await service.whenReady();
     TestBed.inject(StationLinkService).init();
-    engine = TestBed.inject(WEBAMP_ENGINE);
   });
 
   afterEach(() => {
@@ -580,7 +659,7 @@ describe('opening a Station link in the real player', () => {
     expect(FakeMediaElement.requests).toEqual([shared.url]);
   });
 
-  it('reveals a Station deep in the playlist by scrolling to its row', () => {
+  it('reveals a Station deep in the playlist by scrolling to its row', async () => {
     const last = Stations.stations[Stations.stations.length - 1];
     expect(last.slug).not.toBe(shared.slug);
     TestBed.resetTestingModule();
@@ -590,9 +669,9 @@ describe('opening a Station link in the real player', () => {
         { provide: NowPlayingTransport, useValue: new FakeTransport() },
       ],
     });
-    TestBed.inject(WinampService);
+    const freshService = TestBed.inject(WinampService);
+    const fresh = await freshService.whenReady();
     TestBed.inject(StationLinkService).init();
-    const fresh = TestBed.inject(WEBAMP_ENGINE);
     expect(
       fresh.store.getState().display.playlistScrollPosition,
     ).toBeGreaterThan(0);
@@ -665,18 +744,19 @@ describe('opening a Station link in the real player', () => {
 describe('WinampService radio automation', () => {
   let service: WinampService;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     window.history.replaceState(null, '', '/');
     engine = new FakeEngine();
     mediaSession = new FakeMediaSession();
     TestBed.configureTestingModule({
       providers: [
-        { provide: WEBAMP_ENGINE, useValue: engine },
+        { provide: WEBAMP_ENGINE_LOADER, useValue: () => Promise.resolve(engine) },
         { provide: NowPlayingTransport, useValue: new FakeTransport() },
         { provide: MEDIA_SESSION, useValue: mediaSession },
       ],
     });
     service = TestBed.inject(WinampService);
+    await service.whenReady();
   });
 
   afterEach(() => {
@@ -808,19 +888,20 @@ describe('WinampService window layout', () => {
     return container;
   };
 
-  beforeEach(() => {
+  beforeEach(async () => {
     window.history.replaceState(null, '', '/');
     containers = [];
     engine = new FakeEngine();
     mediaSession = new FakeMediaSession();
     TestBed.configureTestingModule({
       providers: [
-        { provide: WEBAMP_ENGINE, useValue: engine },
+        { provide: WEBAMP_ENGINE_LOADER, useValue: () => Promise.resolve(engine) },
         { provide: NowPlayingTransport, useValue: new FakeTransport() },
         { provide: MEDIA_SESSION, useValue: mediaSession },
       ],
     });
     service = TestBed.inject(WinampService);
+    await service.whenReady();
   });
 
   afterEach(() => {
@@ -1054,5 +1135,124 @@ describe('WinampService window layout', () => {
     expect(engine.calls).toEqual(['reopen']);
     expect(engine.store.getState().display.closed).toBe(false);
     expect(engine.actions).toEqual([]);
+  });
+});
+
+describe('async engine loading and pre-load adapter behavior', () => {
+  let resolveEngine!: (engine: FakeEngine) => void;
+  let loadCount: number;
+  let service: WinampService;
+  let adapter: WebampAdapter;
+  let deferredEngine: FakeEngine;
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/');
+    loadCount = 0;
+    deferredEngine = new FakeEngine();
+    const pending = new Promise<FakeEngine>((resolve) => {
+      resolveEngine = resolve;
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: WEBAMP_ENGINE_LOADER,
+          useValue: () => {
+            loadCount += 1;
+            return pending;
+          },
+        },
+        { provide: NowPlayingTransport, useValue: new FakeTransport() },
+        { provide: MEDIA_SESSION, useValue: new FakeMediaSession() },
+      ],
+    });
+    service = TestBed.inject(WinampService);
+    adapter = TestBed.inject(WebampAdapter);
+    TestBed.inject(StationLinkService);
+  });
+
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('does not invoke the engine loader during root DI construction and exposes safe pre-load defaults', async () => {
+    expect(loadCount).toBe(0);
+    expect(adapter.loadedEngine()).toBeNull();
+    expect(adapter.selectedStation()).toBeUndefined();
+    expect(adapter.currentStation()).toBeUndefined();
+    expect(adapter.playlistScrollOffset()).toBe(0);
+    expect(adapter.winampWindows()).toEqual(defaultWinampWindows());
+    expect(service.getState()).toEqual({
+      playbackState: 'none',
+      currentStation: null,
+      selectedStation: null,
+      playlistScrollPosition: 0,
+      winampWindows: defaultWinampWindows(),
+    });
+    expect(await firstValueFrom(service.playbackState$)).toBe('none');
+    expect(await firstValueFrom(service.groupSize$)).toBeNull();
+    expect(loadCount).toBe(0);
+  });
+
+  it('attaches pending store subscribers once the engine resolves and updates groupSize$ and playbackState$', async () => {
+    const groups: ({ width: number; height: number } | null)[] = [];
+    const sub = service.groupSize$.subscribe((size) => groups.push(size));
+    expect(groups).toEqual([null]);
+
+    const ready = service.whenReady();
+    expect(loadCount).toBe(1);
+    resolveEngine(deferredEngine);
+    await ready;
+    await Promise.resolve();
+
+    expect(groups.at(-1)).toEqual({ width: 275, height: 116 });
+    sub.unsubscribe();
+  });
+
+  it('queues renderWinamp and transport commands issued before load and executes them in FIFO order', async () => {
+    const mount = document.createElement('div');
+    const renderPromise = service.renderWinamp(mount);
+    service.playRadio();
+    service.next();
+    service.stop();
+
+    expect(loadCount).toBe(1);
+    expect(deferredEngine.calls).toEqual([]);
+
+    resolveEngine(deferredEngine);
+    await renderPromise;
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(deferredEngine.renderTarget).toBe(mount);
+    expect(deferredEngine.calls).toEqual([
+      'renderInto',
+      'reopen',
+      'setTracks',
+      'play',
+      'next',
+      'stop',
+    ]);
+  });
+
+  it('wires selection observers and Escape clearing once the engine attaches', async () => {
+    const links = TestBed.inject(StationLinkService);
+    expect(links.selectedStation()).toBeUndefined();
+
+    // Pressing Escape before load is a safe no-op.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(loadCount).toBe(0);
+
+    const ready = service.whenReady();
+    resolveEngine(deferredEngine);
+    await ready;
+
+    const target = Stations.stations[2];
+    deferredEngine.clickStation(target);
+    expect(links.selectedStation()).toBe(target);
+    expect(window.location.pathname).toBe(`/station/${target.slug}`);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(links.selectedStation()).toBeUndefined();
+    expect(window.location.pathname).toBe('/');
   });
 });

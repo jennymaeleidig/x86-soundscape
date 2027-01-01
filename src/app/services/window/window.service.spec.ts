@@ -1,5 +1,17 @@
 import type { Mock } from 'vitest';
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import {
+  ApplicationRef,
+  Component,
+  ChangeDetectionStrategy,
+  EnvironmentInjector,
+  EventEmitter,
+  Output,
+  createComponent,
+  input,
+  type Binding,
+  type ComponentRef,
+  type Type,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { WindowService } from './window.service';
@@ -7,6 +19,7 @@ import { MountService } from '../mount/mount';
 import { WindowComponent } from '../../components/window/window.component';
 import { DesktopBounds } from './desktop-bounds';
 import { type Options } from './window.options';
+import { type WindowBounds } from './window.bounds';
 import { FeatureId } from '../../services/feature/feature';
 
 @Component({
@@ -16,6 +29,27 @@ import { FeatureId } from '../../services/feature/feature';
   template: '',
 })
 class WindowStubContent {}
+
+@Component({
+  selector: 'app-window-binding-probe',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.Eager,
+  template: '',
+})
+class WindowBindingProbe {
+  readonly title = input<string>();
+  readonly shape = input<'text' | 'embed'>();
+  readonly height = input<string>();
+  readonly content = input<Type<unknown>>();
+  readonly isActive = input(false);
+  readonly visible = input(true);
+  readonly bounds = input<WindowBounds>();
+
+  @Output() readonly onActivate = new EventEmitter<void>();
+  @Output() readonly onClose = new EventEmitter<void>();
+  @Output() readonly onBoundsMeasured = new EventEmitter<WindowBounds>();
+  @Output() readonly onDragEnd = new EventEmitter<{ x: number; y: number }>();
+}
 
 describe('WindowService', () => {
   let bounds: HTMLElement;
@@ -130,8 +164,8 @@ describe('WindowService', () => {
   });
 
   it('keys on the identity, so two copies of one row still open once', () => {
-    // The Desktop copies every row into its own position-carrying object, so
-    // this pairs a row with its copy the way the Desktop hands them around.
+    // Keying on FeatureId keeps window identity stable even when callers pass
+    // distinct option objects for the same Feature.
     const copy = { id: FeatureId.About, title: 'About', x: 40, y: 80 };
 
     service.open(optionsFor(FeatureId.About, 'About'));
@@ -427,5 +461,208 @@ describe('WindowService', () => {
 
     service.close(FeatureId.About);
     expect(service.activeWindow()?.id).toBe('weather');
+  });
+
+  it('throws when opening a Window before DesktopBounds.element is published', () => {
+    TestBed.resetTestingModule();
+    const mountSpy = vi.fn();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: MountService, useValue: { mount: mountSpy } },
+        { provide: DesktopBounds, useValue: { element: null } },
+      ],
+    });
+    const unreadyService = TestBed.inject(WindowService);
+
+    expect(() =>
+      unreadyService.open(optionsFor(FeatureId.About, 'About')),
+    ).toThrow('The Desktop bounds are not published yet');
+    expect(mountSpy).not.toHaveBeenCalled();
+    expect(unreadyService.openCount).toBe(0);
+  });
+
+  describe('mount bindings', () => {
+    let probeRefs: ComponentRef<WindowBindingProbe>[];
+    let destroySpies: Mock[];
+    let bindingMount: Mock;
+    let bindingBounds: HTMLElement;
+    let bindingService: WindowService;
+
+    const sync = () => TestBed.inject(ApplicationRef).tick();
+
+    beforeEach(() => {
+      TestBed.resetTestingModule();
+      probeRefs = [];
+      destroySpies = [];
+      bindingBounds = document.createElement('div');
+
+      bindingMount = vi.fn(
+        (
+          _component: Type<unknown>,
+          _target: Element,
+          bindings: Binding[] = [],
+        ) => {
+          const ref = createComponent(WindowBindingProbe, {
+            environmentInjector: TestBed.inject(EnvironmentInjector),
+            bindings,
+          });
+          TestBed.inject(ApplicationRef).attachView(ref.hostView);
+          probeRefs.push(ref);
+          const destroySpy = vi.fn(() => ref.destroy());
+          destroySpies.push(destroySpy);
+          return { destroy: destroySpy };
+        },
+      );
+
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: MountService, useValue: { mount: bindingMount } },
+          { provide: DesktopBounds, useValue: { element: bindingBounds } },
+        ],
+      });
+      bindingService = TestBed.inject(WindowService);
+    });
+
+    afterEach(() => {
+      for (const ref of probeRefs) {
+        ref.destroy();
+      }
+    });
+
+    it('binds all seven WindowComponent inputs and updates isActive, visible, and bounds reactively', () => {
+      bindingService.open(
+        {
+          id: FeatureId.About,
+          title: 'About',
+          window: { shape: 'text', height: '65%', content: WindowStubContent },
+        },
+        { x: 10, y: 20, w: 300, h: 200 },
+      );
+      sync();
+
+      const about = probeRefs[0].instance;
+      expect(about.title()).toBe('About');
+      expect(about.shape()).toBe('text');
+      expect(about.height()).toBe('65%');
+      expect(about.content()).toBe(WindowStubContent);
+      expect(about.isActive()).toBe(true);
+      expect(about.visible()).toBe(true);
+      expect(about.bounds()).toEqual({ x: 10, y: 20, w: 300, h: 200 });
+
+      bindingService.open(optionsFor(FeatureId.Weather, 'Weather'));
+      sync();
+      expect(about.isActive()).toBe(false);
+      expect(probeRefs[1].instance.isActive()).toBe(true);
+
+      bindingService.hide(FeatureId.About);
+      sync();
+      expect(about.visible()).toBe(false);
+
+      bindingService.show(FeatureId.About);
+      sync();
+      expect(about.visible()).toBe(true);
+      expect(about.isActive()).toBe(true);
+
+      bindingService.setBounds(FeatureId.About, { w: 420 });
+      sync();
+      expect(about.bounds()).toEqual({ x: 10, y: 20, w: 420, h: 200 });
+    });
+
+    it('wires onActivate and onClose output bindings to raise and close the Window', () => {
+      bindingService.open(optionsFor(FeatureId.About, 'About'));
+      bindingService.open(optionsFor(FeatureId.Weather, 'Weather'));
+      sync();
+
+      const about = probeRefs[0].instance;
+      expect(bindingService.isActive(FeatureId.About)).toBe(false);
+
+      about.onActivate.emit();
+      sync();
+      expect(bindingService.isActive(FeatureId.About)).toBe(true);
+      expect(about.isActive()).toBe(true);
+
+      about.onClose.emit();
+      sync();
+      expect(destroySpies[0]).toHaveBeenCalledTimes(1);
+      expect(bindingService.openCount).toBe(1);
+      expect(bindingService.isActive(FeatureId.Weather)).toBe(true);
+    });
+
+    it('wires onBoundsMeasured to record baseline geometry, ignore sub-pixel diffs, and commit real resizes', () => {
+      bindingService.open(optionsFor(FeatureId.About, 'About'));
+      sync();
+      const about = probeRefs[0].instance;
+
+      // Baseline measurement updates measuredBounds without seeding explicitBounds.
+      about.onBoundsMeasured.emit({ x: 15, y: 25, w: 320, h: 240 });
+      sync();
+      expect(about.bounds()).toEqual({});
+      expect(bindingService.listWindows()[0].bounds).toEqual({
+        x: 15,
+        y: 25,
+        w: 320,
+        h: 240,
+      });
+
+      // Sub-pixel rounding diff (< 1px) does not seed explicitBounds.
+      about.onBoundsMeasured.emit({ w: 320.5, h: 239.4 });
+      sync();
+      expect(about.bounds()).toEqual({});
+
+      // Non-finite and non-positive measurements are ignored for explicitBounds.
+      about.onBoundsMeasured.emit({ w: Number.NaN, h: 0 });
+      about.onBoundsMeasured.emit({ w: Number.POSITIVE_INFINITY, h: -10 });
+      sync();
+      expect(about.bounds()).toEqual({});
+
+      // A real resize (>= 1px) commits width/height into explicitBounds.
+      about.onBoundsMeasured.emit({ w: 400, h: 300 });
+      sync();
+      expect(about.bounds()).toEqual({ w: 400, h: 300 });
+      expect(bindingService.listWindows()[0].bounds).toEqual({
+        x: 15,
+        y: 25,
+        w: 400,
+        h: 300,
+      });
+
+      // Sub-pixel diff against an explicit bound keeps the explicit bound authoritative.
+      about.onBoundsMeasured.emit({ w: 400.8, h: 299.3 });
+      sync();
+      expect(about.bounds()).toEqual({ w: 400, h: 300 });
+    });
+
+    it('wires onDragEnd to commit finite positions and ignore non-finite coordinates', () => {
+      bindingService.open(optionsFor(FeatureId.About, 'About'), {
+        x: 10,
+        y: 20,
+        w: 320,
+        h: 240,
+      });
+      sync();
+      const about = probeRefs[0].instance;
+
+      about.onDragEnd.emit({ x: 80, y: 120 });
+      sync();
+      expect(about.bounds()).toEqual({ x: 80, y: 120, w: 320, h: 240 });
+      expect(bindingService.listWindows()[0].bounds).toEqual({
+        x: 80,
+        y: 120,
+        w: 320,
+        h: 240,
+      });
+
+      about.onDragEnd.emit({ x: Number.NaN, y: 200 });
+      about.onDragEnd.emit({ x: 150, y: Number.POSITIVE_INFINITY });
+      about.onDragEnd.emit({ x: Number.NEGATIVE_INFINITY, y: 200 });
+      sync();
+      expect(about.bounds()).toEqual({ x: 80, y: 120, w: 320, h: 240 });
+      expect(bindingService.listWindows()[0].bounds).toEqual({
+        x: 80,
+        y: 120,
+        w: 320,
+        h: 240,
+      });
+    });
   });
 });

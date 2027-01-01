@@ -6,6 +6,7 @@ import {
   ChangeDetectionStrategy,
   signal,
   OnInit,
+  OnDestroy,
 } from '@angular/core';
 import { MenuComponent } from '../menu/menu.component';
 import { WinampComponent } from '../winamp/winamp.component';
@@ -48,7 +49,9 @@ interface DesktopApplet {
   changeDetection: ChangeDetectionStrategy.Eager,
   providers: [{ provide: AppletDrag, useExisting: DesktopComponent }],
 })
-export class DesktopComponent implements AfterViewInit, AppletDrag, OnInit {
+export class DesktopComponent
+  implements AfterViewInit, AppletDrag, OnInit, OnDestroy
+{
   @ViewChild('container') selectContainer!: SelectContainerComponent;
   @ViewChild('container', { read: ElementRef }) containerRef!: ElementRef;
   @ViewChild('bounds') bounds!: ElementRef<HTMLElement>;
@@ -61,6 +64,8 @@ export class DesktopComponent implements AfterViewInit, AppletDrag, OnInit {
 
   // Track drag state
   private dragStartPositions = new Map<DesktopApplet, Point>();
+  private selectContainerUpdateTimer: ReturnType<typeof setTimeout> | null =
+    null;
   dragGestureActive = false;
 
   constructor(
@@ -155,11 +160,22 @@ export class DesktopComponent implements AfterViewInit, AppletDrag, OnInit {
     this.dragStartPositions.clear();
 
     // Force the drag-select library to recalculate element positions
-    setTimeout(() => {
+    if (this.selectContainerUpdateTimer !== null) {
+      clearTimeout(this.selectContainerUpdateTimer);
+    }
+    this.selectContainerUpdateTimer = setTimeout(() => {
+      this.selectContainerUpdateTimer = null;
       if (this.selectContainer) {
         this.selectContainer.update();
       }
     }, 50);
+  }
+
+  ngOnDestroy() {
+    if (this.selectContainerUpdateTimer !== null) {
+      clearTimeout(this.selectContainerUpdateTimer);
+      this.selectContainerUpdateTimer = null;
+    }
   }
 
   /** The Desktop's side of the drag seam its Applets inject. */

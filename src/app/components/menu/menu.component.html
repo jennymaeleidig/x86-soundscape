@@ -1,154 +1,355 @@
-<ul role="menu-bar" class="border-b flex-wrap">
-  <li class="menu-group">
-    <ul class="menu-group-inner flex flex-nowrap">
-      <li
-        role="menu-item"
-        tabindex="0"
-        aria-haspopup="false"
+<div class="sys-menubar border-b flex-wrap">
+  <ul
+    role="menubar"
+    aria-label="Main menu"
+    class="menu-group menu-group-inner flex flex-nowrap"
+    (focusout)="onMenubarFocusOut($event)"
+  >
+    <li role="none" class="sys-menuitem">
+      <button
+        type="button"
+        role="menuitem"
+        class="sys-menubar-trigger"
+        data-top-trigger
+        [attr.tabindex]="activeTopIndex() === 0 ? 0 : -1"
+        (focus)="setActiveTopIndex(0)"
         (click)="openAbout()"
+        (keydown)="onTopLevelKeydown($event, 0, null)"
       >
         About
-      </li>
-      <li
-        role="menu-item"
-        tabindex="0"
-        aria-haspopup="false"
+      </button>
+    </li>
+    <li role="none" class="sys-menuitem">
+      <button
+        type="button"
+        role="menuitem"
+        class="sys-menubar-trigger"
+        data-top-trigger
+        [attr.tabindex]="activeTopIndex() === 1 ? 0 : -1"
+        (focus)="setActiveTopIndex(1)"
         (click)="openAnnouncements()"
+        (keydown)="onTopLevelKeydown($event, 1, null)"
       >
         Latest
-      </li>
-      <li role="menu-item" tabindex="0" aria-haspopup="true">
-        Edit
-        <ul role="menu">
-          <li role="menu-item" (click)="play()"><a>Play</a></li>
-          <li role="menu-item" (click)="pause()"><a>Pause</a></li>
-          <li role="menu-item" (click)="prev()"><a>Previous</a></li>
-          <li role="menu-item" (click)="stop()"><a>Stop</a></li>
-          <li role="menu-item" (click)="next()"><a>Next</a></li>
-        </ul>
-      </li>
-      <li role="menu-item" tabindex="0" aria-haspopup="true">
-        View
-        <ul role="menu">
-          <li role="menu-item">
-            <a
-              href="https://github.com/jennymaeleidig/x86-soundscape"
-              target="_blank"
-              rel="noopener noreferrer"
-              >Source Code</a
-            >
-          </li>
-          <hr />
-          <li role="menu-item" class="readout divider"><a>Other Spaces</a></li>
-          <li role="menu-item">
-            <a
-              href="https://dj-x86.straw.page/"
-              target="_blank"
-              rel="noopener noreferrer"
-              >DJ x86</a
-            >
-          </li>
-          <li role="menu-item">
-            <a
-              href="https://www.lazysundays.net/authors/jenny-leidig"
-              target="_blank"
-              rel="noopener noreferrer"
-              >the lazy sundays blog</a
-            >
-          </li>
-          <li role="menu-item">
-            <a
-              href="https://portfolio.jenny-page.online/"
-              target="_blank"
-              rel="noopener noreferrer"
-              >Portfolio</a
-            >
-          </li>
-        </ul>
-      </li>
-      <li role="menu-item" tabindex="0" aria-haspopup="true">
-        Contact
-        <ul role="menu">
-          <li role="menu-item">
-            <a
-              href="mailto:jennymaeleidig@gmail.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              >jennymaeleidig&#64;gmail.com</a
-            >
-          </li>
-          <li role="menu-item">
-            <a
-              href="https://buymeacoffee.com/djx86"
-              target="_blank"
-              rel="noopener noreferrer"
-              >Buy me a coffee</a
-            >
-          </li>
-        </ul>
-      </li>
-      <li role="menu-item" tabindex="0" aria-haspopup="true">
-        Ambience
-        <ul role="menu">
-          <li role="menu-item" aria-disabled="true" class="readout">
-            <a>{{ ambienceLevel() }}</a>
-          </li>
-          <li role="menu-item" aria-hidden="true" class="divider"></li>
-          <li role="menu-item" (click)="toggleAmbience()">
-            <a>{{ muteAction() }}</a>
-          </li>
-          <li role="menu-item" (click)="togglePlaybackAmbience()">
-            <a>{{ playbackAction() }}</a>
-          </li>
-          <li role="menu-item" (click)="shuffleAmbience()"><a>Shuffle</a></li>
-          <li role="menu-item" (click)="volumeUpAmbience()"><a>Volume +</a></li>
-          <li role="menu-item" (click)="volumeDownAmbience()">
-            <a>Volume -</a>
-          </li>
-          <hr />
-          <li
-            role="menu-item"
-            class="max-w-3xs"
-            id="ambience-container"
-            [class.stopped]="ambienceStopped()"
-          >
-            <om-marquee
-              [marqueeGap]="'4rem'"
-              [animationDuration]="'15s'"
-              [pauseOnHover]="false"
-            >
-              <ng-template>
-                <div [title]="ambienceName()" class="item">
-                  <span class="name">{{ ambienceName() }}</span>
-                  @if (ambienceCredit()) {
-                    <span class="credit">{{ ambienceCredit() }}</span>
-                  }
-                </div>
-              </ng-template>
-            </om-marquee>
-          </li>
-        </ul>
-      </li>
-    </ul>
-  </li>
-  <li class="menu-group">
-    <ul class="menu-group-inner flex flex-nowrap items-center">
-      <li
-        role="menu-item"
-        tabindex="0"
-        aria-haspopup="false"
-        id="scroll-container"
-        class="max-w-3xs !bg-white !text-black !cursor-text !overflow-hidden !text-nowrap"
-        [class.idle]="idle()"
+      </button>
+    </li>
+    <li role="none" class="sys-menuitem">
+      <button
+        type="button"
+        role="menuitem"
+        class="sys-menubar-trigger"
+        data-top-trigger
+        aria-haspopup="menu"
+        [attr.aria-expanded]="openMenu() === 'edit'"
+        [attr.tabindex]="activeTopIndex() === 2 ? 0 : -1"
+        (focus)="setActiveTopIndex(2)"
+        (click)="toggleSubmenu('edit', 2)"
+        (keydown)="onTopLevelKeydown($event, 2, 'edit')"
       >
-        <om-marquee [marqueeGap]="'4rem'" [pauseOnHover]="false">
-          <ng-template>
-            <div title="{{ reading() | decodeHtmlString }}" class="item">
-              {{ reading() | decodeHtmlString }}
-            </div>
-          </ng-template>
-        </om-marquee>
-      </li>
-    </ul>
-  </li>
-</ul>
+        Edit
+      </button>
+      <ul
+        role="menu"
+        aria-label="Edit"
+        class="sys-menu"
+        data-submenu="edit"
+        [class.open]="openMenu() === 'edit'"
+      >
+        <li role="none" class="sys-menuitem">
+          <button
+            type="button"
+            role="menuitem"
+            tabindex="-1"
+            (click)="play()"
+            (keydown)="onSubmenuItemKeydown($event, 2, 'edit')"
+          >
+            Play
+          </button>
+        </li>
+        <li role="none" class="sys-menuitem">
+          <button
+            type="button"
+            role="menuitem"
+            tabindex="-1"
+            (click)="pause()"
+            (keydown)="onSubmenuItemKeydown($event, 2, 'edit')"
+          >
+            Pause
+          </button>
+        </li>
+        <li role="none" class="sys-menuitem">
+          <button
+            type="button"
+            role="menuitem"
+            tabindex="-1"
+            (click)="prev()"
+            (keydown)="onSubmenuItemKeydown($event, 2, 'edit')"
+          >
+            Previous
+          </button>
+        </li>
+        <li role="none" class="sys-menuitem">
+          <button
+            type="button"
+            role="menuitem"
+            tabindex="-1"
+            (click)="stop()"
+            (keydown)="onSubmenuItemKeydown($event, 2, 'edit')"
+          >
+            Stop
+          </button>
+        </li>
+        <li role="none" class="sys-menuitem">
+          <button
+            type="button"
+            role="menuitem"
+            tabindex="-1"
+            (click)="next()"
+            (keydown)="onSubmenuItemKeydown($event, 2, 'edit')"
+          >
+            Next
+          </button>
+        </li>
+      </ul>
+    </li>
+    <li role="none" class="sys-menuitem">
+      <button
+        type="button"
+        role="menuitem"
+        class="sys-menubar-trigger"
+        data-top-trigger
+        aria-haspopup="menu"
+        [attr.aria-expanded]="openMenu() === 'view'"
+        [attr.tabindex]="activeTopIndex() === 3 ? 0 : -1"
+        (focus)="setActiveTopIndex(3)"
+        (click)="toggleSubmenu('view', 3)"
+        (keydown)="onTopLevelKeydown($event, 3, 'view')"
+      >
+        View
+      </button>
+      <ul
+        role="menu"
+        aria-label="View"
+        class="sys-menu"
+        data-submenu="view"
+        [class.open]="openMenu() === 'view'"
+      >
+        <li role="none" class="sys-menuitem">
+          <a
+            role="menuitem"
+            tabindex="-1"
+            href="https://github.com/jennymaeleidig/x86-soundscape"
+            target="_blank"
+            rel="noopener noreferrer"
+            (keydown)="onSubmenuItemKeydown($event, 3, 'view')"
+            >Source Code</a
+          >
+        </li>
+        <hr role="separator" />
+        <li role="none" class="sys-menuitem readout divider">
+          <a role="menuitem" aria-disabled="true">Other Spaces</a>
+        </li>
+        <li role="none" class="sys-menuitem">
+          <a
+            role="menuitem"
+            tabindex="-1"
+            href="https://dj-x86.straw.page/"
+            target="_blank"
+            rel="noopener noreferrer"
+            (keydown)="onSubmenuItemKeydown($event, 3, 'view')"
+            >DJ x86</a
+          >
+        </li>
+        <li role="none" class="sys-menuitem">
+          <a
+            role="menuitem"
+            tabindex="-1"
+            href="https://www.lazysundays.net/authors/jenny-leidig"
+            target="_blank"
+            rel="noopener noreferrer"
+            (keydown)="onSubmenuItemKeydown($event, 3, 'view')"
+            >the lazy sundays blog</a
+          >
+        </li>
+        <li role="none" class="sys-menuitem">
+          <a
+            role="menuitem"
+            tabindex="-1"
+            href="https://portfolio.jenny-page.online/"
+            target="_blank"
+            rel="noopener noreferrer"
+            (keydown)="onSubmenuItemKeydown($event, 3, 'view')"
+            >Portfolio</a
+          >
+        </li>
+      </ul>
+    </li>
+    <li role="none" class="sys-menuitem">
+      <button
+        type="button"
+        role="menuitem"
+        class="sys-menubar-trigger"
+        data-top-trigger
+        aria-haspopup="menu"
+        [attr.aria-expanded]="openMenu() === 'contact'"
+        [attr.tabindex]="activeTopIndex() === 4 ? 0 : -1"
+        (focus)="setActiveTopIndex(4)"
+        (click)="toggleSubmenu('contact', 4)"
+        (keydown)="onTopLevelKeydown($event, 4, 'contact')"
+      >
+        Contact
+      </button>
+      <ul
+        role="menu"
+        aria-label="Contact"
+        class="sys-menu"
+        data-submenu="contact"
+        [class.open]="openMenu() === 'contact'"
+      >
+        <li role="none" class="sys-menuitem">
+          <a
+            role="menuitem"
+            tabindex="-1"
+            href="mailto:jennymaeleidig@gmail.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            (keydown)="onSubmenuItemKeydown($event, 4, 'contact')"
+            >jennymaeleidig&#64;gmail.com</a
+          >
+        </li>
+        <li role="none" class="sys-menuitem">
+          <a
+            role="menuitem"
+            tabindex="-1"
+            href="https://buymeacoffee.com/djx86"
+            target="_blank"
+            rel="noopener noreferrer"
+            (keydown)="onSubmenuItemKeydown($event, 4, 'contact')"
+            >Buy me a coffee</a
+          >
+        </li>
+      </ul>
+    </li>
+    <li role="none" class="sys-menuitem">
+      <button
+        type="button"
+        role="menuitem"
+        class="sys-menubar-trigger"
+        data-top-trigger
+        aria-haspopup="menu"
+        [attr.aria-expanded]="openMenu() === 'ambience'"
+        [attr.tabindex]="activeTopIndex() === 5 ? 0 : -1"
+        (focus)="setActiveTopIndex(5)"
+        (click)="toggleSubmenu('ambience', 5)"
+        (keydown)="onTopLevelKeydown($event, 5, 'ambience')"
+      >
+        Ambience
+      </button>
+      <ul
+        role="menu"
+        aria-label="Ambience"
+        class="sys-menu"
+        data-submenu="ambience"
+        [class.open]="openMenu() === 'ambience'"
+      >
+        <li role="none" class="sys-menuitem readout">
+          <a role="menuitem" aria-disabled="true">{{ ambienceLevel() }}</a>
+        </li>
+        <li role="separator" class="sys-menuitem divider"></li>
+        <li role="none" class="sys-menuitem">
+          <button
+            type="button"
+            role="menuitem"
+            tabindex="-1"
+            (click)="toggleAmbience()"
+            (keydown)="onSubmenuItemKeydown($event, 5, 'ambience')"
+          >
+            {{ muteAction() }}
+          </button>
+        </li>
+        <li role="none" class="sys-menuitem">
+          <button
+            type="button"
+            role="menuitem"
+            tabindex="-1"
+            (click)="togglePlaybackAmbience()"
+            (keydown)="onSubmenuItemKeydown($event, 5, 'ambience')"
+          >
+            {{ playbackAction() }}
+          </button>
+        </li>
+        <li role="none" class="sys-menuitem">
+          <button
+            type="button"
+            role="menuitem"
+            tabindex="-1"
+            (click)="shuffleAmbience()"
+            (keydown)="onSubmenuItemKeydown($event, 5, 'ambience')"
+          >
+            Shuffle
+          </button>
+        </li>
+        <li role="none" class="sys-menuitem">
+          <button
+            type="button"
+            role="menuitem"
+            tabindex="-1"
+            (click)="volumeUpAmbience()"
+            (keydown)="onSubmenuItemKeydown($event, 5, 'ambience')"
+          >
+            Volume +
+          </button>
+        </li>
+        <li role="none" class="sys-menuitem">
+          <button
+            type="button"
+            role="menuitem"
+            tabindex="-1"
+            (click)="volumeDownAmbience()"
+            (keydown)="onSubmenuItemKeydown($event, 5, 'ambience')"
+          >
+            Volume -
+          </button>
+        </li>
+        <hr role="separator" />
+        <li
+          role="menuitem"
+          aria-disabled="true"
+          class="sys-menuitem readout max-w-3xs"
+          id="ambience-container"
+          [class.stopped]="ambienceStopped()"
+        >
+          <om-marquee
+            [marqueeGap]="'4rem'"
+            [animationDuration]="'15s'"
+            [pauseOnHover]="false"
+          >
+            <ng-template>
+              <div [title]="ambienceName()" class="item">
+                <span class="name">{{ ambienceName() }}</span>
+                @if (ambienceCredit()) {
+                  <span class="credit">{{ ambienceCredit() }}</span>
+                }
+              </div>
+            </ng-template>
+          </om-marquee>
+        </li>
+      </ul>
+    </li>
+  </ul>
+  <div class="menu-group menu-group-inner flex flex-nowrap items-center">
+    <div
+      id="scroll-container"
+      class="sys-readout max-w-3xs !bg-white !text-black !cursor-text !overflow-hidden !text-nowrap"
+      [class.idle]="idle()"
+    >
+      <om-marquee [marqueeGap]="'4rem'" [pauseOnHover]="false">
+        <ng-template>
+          <div title="{{ reading() | decodeHtmlString }}" class="item">
+            {{ reading() | decodeHtmlString }}
+          </div>
+        </ng-template>
+      </om-marquee>
+    </div>
+  </div>
+</div>

@@ -7,7 +7,6 @@ import { playbackState$, toState } from './playback-state';
 import type { PlaybackState } from './playback-state';
 import { wireTuneGate } from './tune-gate';
 import type { MediaSessionSurface } from './media-session';
-import { WEBAMP_ENGINE } from './engine';
 import type { Engine } from './engine';
 import {
   validateWinampLayout,
@@ -22,7 +21,7 @@ import type {
 } from './layout';
 import { WebampAdapter } from './webamp-adapter';
 
-export { WEBAMP_ENGINE } from './engine';
+export { WEBAMP_ENGINE_LOADER } from './engine';
 
 export interface WinampStateSnapshot {
   playbackState: PlaybackState;
@@ -53,7 +52,7 @@ export class WinampService implements OnDestroy {
    * `playbackState$` as the fallback if it ever moves.
    */
   readonly playbackState$ = playbackState$({
-    status: () => this.webamp.getPlayerMediaStatus(),
+    status: () => this.adapter.playerMediaStatus(),
     subscribe: (onChange) => this.adapter.subscribe(onChange),
   });
 
@@ -68,16 +67,17 @@ export class WinampService implements OnDestroy {
 
   /**
    * The player drives Now Playing: a track change tunes the Station it
-   * carries, and the playback state gates the tune — playing resumes the
-   * poller, pausing suspends it with the reading standing, and none (stop,
-   * close, the stream's end) stops it and clears the bar. The hook's "no
-   * track" fires for a pause and a stop alike, so it decides nothing here.
+   * carries, and the playback state gates the tune. Playing resumes the
+   * Stream clock, pausing freezes it with the reading standing while polling
+   * continues for the timeline, and none (stop, close, the stream's end)
+   * stops the tune and clears the bar. The hook's "no track" fires for a
+   * pause and a stop alike, so it decides nothing here.
    *
    * This is the wiring's release handle: it unsubscribes the playback state
    * and the engine's track-change hook together. Kept, not dropped — what
-   * the service owns, it can take back.
+   * the service owns, it can take back. Wired once the async engine resolves.
    */
-  private unsubTuneGate: { unsubscribe(): void };
+  private unsubTuneGate: { unsubscribe(): void } | undefined;
   /** The Media Session adapter's handle, kept like its sibling above. */
   private unsubMediaSession: { unsubscribe(): void };
 
@@ -92,34 +92,18 @@ export class WinampService implements OnDestroy {
 
   /** The mount element Webamp renders into, kept for container sizing. */
   private mountElement: HTMLElement | null = null;
+  private readyPromise: Promise<Engine> | null = null;
+  private engineWired = false;
+  private destroyed = false;
+  private readonly pendingCommands: ((engine: Engine) => void)[] = [];
 
   constructor(
-    @Inject(WEBAMP_ENGINE) private readonly webamp: Engine,
     private readonly adapter: WebampAdapter,
     private nowPlayingService: NowPlayingService,
     @Inject(MEDIA_SESSION)
     private readonly mediaSession: MediaSessionSurface | undefined,
     private readonly stationLinks: StationLinkService,
   ) {
-    // Wired in the body, not a field initializer: the gate is handed the
-    // `nowPlayingService` parameter property, and the body runs after the
-    // emit assigns it — safe under either class-field semantics.
-    this.unsubTuneGate = wireTuneGate(
-      this.webamp,
-      this.playbackState$,
-      Stations.stations,
-      // The gate forwards to Now Playing and records the tune here on the
-      // way through: a tune that arrived was a real gesture's tune.
-      {
-        tune: (station) => {
-          this.everTuned = true;
-          this.nowPlayingService.tune(station);
-        },
-        stop: () => this.nowPlayingService.stop(),
-        suspend: () => this.nowPlayingService.suspend(),
-        resume: () => this.nowPlayingService.resume(),
-      },
-    );
     // The Media Session's one writer: it follows Now Playing and the
     // playback state this service publishes, and its buttons land on this
     // service's guarded transport. The session comes from the token — a
@@ -133,17 +117,89 @@ export class WinampService implements OnDestroy {
   }
 
   /**
+   * Loads the async Webamp engine once and wires the tune gate when it
+   * resolves. Safe to call multiple times; every caller awaits the same
+   * initialization promise.
+   */
+  whenReady(): Promise<Engine> {
+    if (!this.readyPromise) {
+      this.readyPromise = this.adapter.whenReady().then(
+        (engine) => {
+          if (!this.destroyed && !this.unsubTuneGate) {
+            this.unsubTuneGate = wireTuneGate(
+              engine,
+              this.playbackState$,
+              Stations.stations,
+              // The gate forwards to Now Playing and records the tune here on the
+              // way through: a tune that arrived was a real gesture's tune.
+              {
+                tune: (station) => {
+                  this.everTuned = true;
+                  this.nowPlayingService.tune(station);
+                },
+                stop: () => this.nowPlayingService.stop(),
+                suspend: () => this.nowPlayingService.suspend(),
+                resume: () => this.nowPlayingService.resume(),
+              },
+            );
+            this.engineWired = true;
+          }
+          if (!this.destroyed) {
+            for (const command of this.pendingCommands.splice(0)) {
+              command(engine);
+            }
+          }
+          return engine;
+        },
+        (error: unknown) => {
+          this.readyPromise = null;
+          this.pendingCommands.length = 0;
+          throw error;
+        },
+      );
+    }
+    return this.readyPromise;
+  }
+
+  private readyEngine(): Engine | null {
+    return this.engineWired ? this.adapter.loadedEngine() : null;
+  }
+
+  private runWhenReady(action: (engine: Engine) => void): void {
+    const loaded = this.readyEngine();
+    if (loaded) {
+      action(loaded);
+      return;
+    }
+    this.pendingCommands.push(action);
+    void this.whenReady().catch(() => undefined);
+  }
+
+  /**
    * Renders the player into the given mount element. The element is the
    * argument, not stored state, so the ordering the old set-then-render pair
    * only documented is now the only call a caller can make.
    */
-  renderWinamp(mount: HTMLElement) {
+  renderWinamp(mount: HTMLElement): Promise<void> {
     this.mountElement = mount;
-    this.webamp.renderInto(mount);
+    const loaded = this.readyEngine();
+    if (loaded) {
+      return Promise.resolve(loaded.renderInto(mount));
+    }
+    return new Promise<void>((resolve, reject) => {
+      this.pendingCommands.push((engine) => {
+        if (this.destroyed || this.mountElement !== mount) {
+          resolve();
+          return;
+        }
+        Promise.resolve(engine.renderInto(mount)).then(resolve, reject);
+      });
+      this.whenReady().catch(reject);
+    });
   }
 
   reopenWinamp() {
-    this.webamp.reopen();
+    this.runWhenReady((engine) => engine.reopen());
   }
 
   /**
@@ -158,12 +214,14 @@ export class WinampService implements OnDestroy {
       this.tuneStation(slug);
       return;
     }
-    const selected = this.stationLinks.selectedStation();
-    if (selected) {
-      this.adapter.tune(selected);
-      return;
-    }
-    this.adapter.playAll(Stations.stations);
+    this.runWhenReady(() => {
+      const selected = this.stationLinks.selectedStation();
+      if (selected) {
+        this.adapter.tune(selected);
+        return;
+      }
+      this.adapter.playAll(Stations.stations);
+    });
   }
 
   /**
@@ -178,6 +236,10 @@ export class WinampService implements OnDestroy {
    * delegates to that Gesture.
    */
   play() {
+    this.runWhenReady((engine) => this.playNow(engine));
+  }
+
+  private playNow(engine: Engine): void {
     // No Station has ever been tuned: the engine holds no source, and play
     // on it would reach the media element with no stream, swallow the
     // rejection and mark itself playing — silence under a title bar that
@@ -186,7 +248,12 @@ export class WinampService implements OnDestroy {
     // warm buffer, which is the accepted cost of no connection before the
     // listener asks.
     if (!this.everTuned) {
-      this.playRadio();
+      const selected = this.stationLinks.selectedStation();
+      if (selected) {
+        this.adapter.tune(selected);
+      } else {
+        this.adapter.playAll(Stations.stations);
+      }
       return;
     }
     // A play command that cannot stop on a second press: already playing it
@@ -195,7 +262,7 @@ export class WinampService implements OnDestroy {
     // from a hidden player with no surface holding intent about it — and the
     // OS play control, reading the engine through this service, inherits the
     // same decision.
-    const status = this.webamp.getPlayerMediaStatus();
+    const status = engine.getPlayerMediaStatus();
     const selected = this.stationLinks.selectedStation();
     const target = selected ?? Stations.stations[0];
     if (this.stationLinks.currentStation() !== target) {
@@ -206,39 +273,43 @@ export class WinampService implements OnDestroy {
       return;
     }
     if (status === 'CLOSED') {
-      this.webamp.reopen();
+      engine.reopen();
     }
-    this.webamp.play();
+    engine.play();
   }
 
   pause() {
     // A pause command that cannot resume on a second press: only a playing
     // engine pauses — the engine's own pause would start a stopped or closed
     // player — and every other status is left standing.
-    if (this.webamp.getPlayerMediaStatus() === 'PLAYING') {
-      this.webamp.pause();
-    }
+    this.runWhenReady((engine) => {
+      if (engine.getPlayerMediaStatus() === 'PLAYING') {
+        engine.pause();
+      }
+    });
   }
 
   /** One atomic pad action: playing pauses, every other state plays/resumes. */
   togglePlayback() {
-    if (this.webamp.getPlayerMediaStatus() === 'PLAYING') {
-      this.pause();
-    } else {
-      this.play();
-    }
+    this.runWhenReady((engine) => {
+      if (engine.getPlayerMediaStatus() === 'PLAYING') {
+        engine.pause();
+      } else {
+        this.playNow(engine);
+      }
+    });
   }
 
   prev() {
-    this.webamp.previousTrack();
+    this.runWhenReady((engine) => engine.previousTrack());
   }
 
   stop() {
-    this.webamp.stop();
+    this.runWhenReady((engine) => engine.stop());
   }
 
   next() {
-    this.webamp.nextTrack();
+    this.runWhenReady((engine) => engine.nextTrack());
   }
 
   /** Tunes a playlist Station resolved by slug and plays it. */
@@ -250,23 +321,29 @@ export class WinampService implements OnDestroy {
     if (!station) {
       throw new Error(`Unknown Station slug "${slug}"`);
     }
-    this.adapter.tune(station);
+    this.runWhenReady(() => this.adapter.tune(station));
   }
 
   /** Sets the top visible playlist row, clamped to the reachable range. */
   setPlaylistScroll(position: number): void {
-    this.adapter.setPlaylistScroll(position);
+    if (!Number.isInteger(position)) {
+      throw new Error('setPlaylistScroll: position must be an integer');
+    }
+    this.runWhenReady(() => this.adapter.setPlaylistScroll(position));
   }
 
   /** Moves the playlist by whole rows, clamping at both ends. */
   scrollPlaylist(delta: number): void {
-    this.adapter.scrollPlaylist(delta);
+    if (!Number.isInteger(delta)) {
+      throw new Error('scrollPlaylist: delta must be an integer');
+    }
+    this.runWhenReady(() => this.adapter.scrollPlaylist(delta));
   }
 
   /** A plain snapshot of radio playback, Stations and Webamp window geometry. */
   getState(): WinampStateSnapshot {
     return {
-      playbackState: toState(this.webamp.getPlayerMediaStatus()),
+      playbackState: toState(this.adapter.playerMediaStatus()),
       currentStation: plainStation(this.stationLinks.currentStation()),
       selectedStation: plainStation(this.stationLinks.selectedStation()),
       playlistScrollPosition: this.adapter.playlistScrollOffset(),
@@ -286,10 +363,12 @@ export class WinampService implements OnDestroy {
 
   private setWinampWindowOpen(id: WinampWindowId, open: boolean): void {
     const windowId = validateWinampWindowId(id);
-    if (open && windowId === 'main' && this.adapter.isClosed()) {
-      this.webamp.reopen();
-    }
-    this.adapter.setWindowOpen(windowId, open);
+    this.runWhenReady((engine) => {
+      if (open && windowId === 'main' && this.adapter.isClosed()) {
+        engine.reopen();
+      }
+      this.adapter.setWindowOpen(windowId, open);
+    });
   }
 
   /**
@@ -297,7 +376,8 @@ export class WinampService implements OnDestroy {
    * stay unchanged.
    */
   setWindowPositions(positions: WinampPositionMap): void {
-    this.adapter.dispatchPositions(validateWinampPositionMap(positions));
+    const validated = validateWinampPositionMap(positions);
+    this.runWhenReady(() => this.adapter.dispatchPositions(validated));
   }
 
   /**
@@ -305,11 +385,15 @@ export class WinampService implements OnDestroy {
    * applies a raw partial position map. Only positions change.
    */
   setWinampLayout(layout: WinampLayout): void {
-    this.adapter.setLayout(validateWinampLayout(layout), this.mountElement);
+    const validated = validateWinampLayout(layout);
+    this.runWhenReady(() =>
+      this.adapter.setLayout(validated, this.mountElement),
+    );
   }
 
   ngOnDestroy() {
-    this.unsubTuneGate.unsubscribe();
+    this.destroyed = true;
+    this.unsubTuneGate?.unsubscribe();
     this.unsubMediaSession.unsubscribe();
   }
 }

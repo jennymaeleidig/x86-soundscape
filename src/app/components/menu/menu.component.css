@@ -33,19 +33,27 @@
  * row's padding, but it is what the listener reads rather than presses, so the
  * invert that promises a click is dropped here.
  */
-ul[role="menu"] > [role="menu-item"].readout > a:hover {
+.sys-menu > .sys-menuitem.readout > a:hover,
+.sys-menu > .sys-menuitem.readout > a:focus {
   background: inherit;
   color: inherit;
 }
 
 /*
- * Two-group menubar: the buttons and the Now-Playing block are each a
- * self-contained, non-wrapping flex group (a nested <ul class="menu-group-inner">
- * inside a <li class="menu-group">). The nested <ul> is un-roled so its browser
- * defaults are reset here. The top-level buttons are no longer direct children of
- * ul[role=menu-bar], so the system.css menu-item padding/hover/focus is re-applied
- * here verbatim to keep their appearance byte-identical.
+ * Scoped mirrors of `@sakun/system.css` menu rules: the library selects on the
+ * invalid hyphenated roles `ul[role=menu-bar]` and `[role=menu-item]`, which
+ * fail WCAG 2.2 SC 4.1.2. The app uses valid WAI-ARIA `role="menubar"`,
+ * `role="menu"`, `role="menuitem"`, `role="none"`, and `role="separator"`
+ * markup and re-applies the library's layout, dropdown positioning, row
+ * padding, hover/focus inversion, and dotted divider rules on scoped classes.
+ * Focus indicators remain visible via `:focus-visible` (no `outline: none`
+ * suppression) to satisfy WCAG 2.2 SC 2.4.7.
  */
+.sys-menubar {
+  background: var(--primary);
+  display: flex;
+}
+
 .menu-group {
   list-style: none;
 }
@@ -56,23 +64,94 @@ ul[role="menu"] > [role="menu-item"].readout > a:hover {
   padding: 0;
 }
 
-.menu-group-inner > [role="menu-item"] {
+.sys-menuitem {
+  position: relative;
+}
+
+.sys-menubar-trigger {
+  all: unset;
+  box-sizing: border-box;
+  display: block;
   padding: 6px 10px;
   position: relative;
 }
 
-.menu-group-inner > [role="menu-item"]:hover,
-.menu-group-inner > [role="menu-item"]:focus,
-.menu-group-inner > [role="menu-item"]:focus-within {
-  background: #000;
-  color: #fff;
-  outline: none;
+.sys-menubar-trigger:hover,
+.sys-menubar-trigger:focus,
+.sys-menubar-trigger[aria-expanded="true"] {
+  background: var(--secondary);
+  color: var(--primary);
 }
 
-.menu-group-inner > [role="menu-item"][aria-haspopup="false"] * {
-  background: inherit;
-  color: inherit;
-  text-decoration: none;
+.sys-menubar-trigger:focus-visible {
+  background: var(--secondary);
+  color: var(--primary);
+  outline: 2px solid var(--primary);
+  outline-offset: -3px;
+}
+
+.sys-readout {
+  padding: 6px 10px;
+  position: relative;
+}
+
+/*
+ * Mirrors `[role=menu-item] ul[role=menu]` and `:focus-within > [role=menu]`
+ * from `@sakun/system.css`. Visibility is driven by `.open` (from `openMenu()`)
+ * rather than `:focus-within` so pressing Escape closes the submenu while
+ * keeping focus on its trigger button.
+ */
+.sys-menuitem > .sys-menu {
+  display: none;
+  left: 0;
+  position: absolute;
+  top: 100%;
+  z-index: 99;
+}
+
+.sys-menuitem > .sys-menu.open {
+  display: block;
+}
+
+/*
+ * Mirrors `ul[role=menu] > [role=menu-item] > a, button` and its hover/focus
+ * inversion from `@sakun/system.css` onto `.sys-menu > .sys-menuitem`.
+ */
+.sys-menu > .sys-menuitem > a,
+.sys-menu > .sys-menuitem > button {
+  all: unset;
+  box-sizing: border-box;
+  display: block;
+  padding: 5px 20px;
+  position: relative;
+  width: 100%;
+}
+
+.sys-menu > .sys-menuitem > a:hover,
+.sys-menu > .sys-menuitem > a:focus,
+.sys-menu > .sys-menuitem > button:hover,
+.sys-menu > .sys-menuitem > button:focus {
+  background: var(--secondary);
+  color: var(--primary);
+}
+
+.sys-menu > .sys-menuitem > a:focus-visible,
+.sys-menu > .sys-menuitem > button:focus-visible {
+  background: var(--secondary);
+  color: var(--primary);
+  outline: 2px solid var(--primary);
+  outline-offset: -3px;
+}
+
+/*
+ * Mirrors `ul [role=menu-item].divider:after` from `@sakun/system.css`.
+ */
+.sys-menu .sys-menuitem.divider::after {
+  border-top: 1.5px dotted var(--secondary);
+  content: "";
+  display: block;
+  padding: 0;
+  pointer-events: none;
 }
 
 /*
@@ -82,7 +161,8 @@ ul[role="menu"] > [role="menu-item"].readout > a:hover {
  * because it is paint-only and would not reclaim height for the flex-column sibling.
  */
 @media (max-width: 639px) {
-  .menu-group-inner > [role="menu-item"] {
+  .sys-menubar-trigger,
+  .sys-readout {
     font-size: 0.8rem;
     padding: 3px 6px;
   }

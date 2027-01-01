@@ -5,7 +5,7 @@
       class="cursor-pointer"
       [attr.aria-label]="feature.title"
       [attr.aria-pressed]="feature.appearance().pressed ?? null"
-      [title]="feature.appearance().tooltip ?? null"
+      [attr.title]="feature.appearance().tooltip ?? null"
       (dblclick)="activate()"
       (touchend)="activate()"
       (keydown.enter)="activateFromKeyboard($event)"
