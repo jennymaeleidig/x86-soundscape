@@ -1,8 +1,11 @@
 import {
   ApplicationRef,
   Component,
+  EventEmitter,
   Input,
+  Output,
   inputBinding,
+  outputBinding,
   ChangeDetectionStrategy,
   signal,
 } from '@angular/core';
@@ -17,7 +20,14 @@ import { MountService } from './mount';
   template: 'stub:{{ label }}',
 })
 class MountStubComponent {
+  static latest: MountStubComponent | undefined;
+
   @Input() label = '';
+  @Output() readonly fired = new EventEmitter<string>();
+
+  constructor() {
+    MountStubComponent.latest = this;
+  }
 }
 
 describe('MountService', () => {
@@ -29,6 +39,7 @@ describe('MountService', () => {
   const render = () => TestBed.inject(ApplicationRef).tick();
 
   beforeEach(() => {
+    MountStubComponent.latest = undefined;
     TestBed.configureTestingModule({});
     target = document.createElement('div');
     target.innerHTML = '<span>before</span><em>after</em>';
@@ -89,5 +100,22 @@ describe('MountService', () => {
     expect(target.textContent).toContain('stub:two');
     expect(target.textContent).not.toContain('stub:one');
     second.destroy();
+  });
+
+  it('delivers outputBinding events while mounted and stops further callbacks after destroy()', () => {
+    const onFired = vi.fn<(value: string) => void>();
+    const handle = mount().mount(MountStubComponent, target, [
+      outputBinding<string>('fired', onFired),
+    ]);
+    render();
+
+    const instance = MountStubComponent.latest!;
+    instance.fired.emit('ping');
+    expect(onFired).toHaveBeenCalledTimes(1);
+    expect(onFired).toHaveBeenCalledWith('ping');
+
+    handle.destroy();
+    instance.fired.emit('after-destroy');
+    expect(onFired).toHaveBeenCalledTimes(1);
   });
 });

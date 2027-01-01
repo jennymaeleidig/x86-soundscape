@@ -3,6 +3,8 @@ import type { NowPlaying } from '../now-playing/kinds';
 import {
   appletLabel,
   creditedName,
+  levelLabel,
+  muteActionLabel,
   nowPlayingLine,
   playbackActionLabel,
 } from './wording';
@@ -57,6 +59,61 @@ describe('wording', () => {
     it('adds the mute when the Sound is latched quiet', () => {
       expect(appletLabel({ ...holding(true), muted: true })).toBe(
         'Muted — Rain - someone',
+      );
+    });
+
+    it('omits the mute prefix when a held Sound is unmuted', () => {
+      expect(appletLabel({ ...holding(true), muted: false })).toBe(
+        'Rain - someone',
+      );
+    });
+
+    it('says the shared sentence when no Sound is held, whether muted or unmuted', () => {
+      expect(
+        appletLabel({
+          sound: null,
+          volume: 0.5,
+          muted: true,
+          playing: false,
+        }),
+      ).toBe('Nothing playing');
+      expect(
+        appletLabel({
+          sound: null,
+          volume: 0.5,
+          muted: false,
+          playing: false,
+        }),
+      ).toBe('Nothing playing');
+    });
+  });
+
+  describe('levelLabel', () => {
+    it('formats boundary, midpoint, and rounded volume values as percentages', () => {
+      expect(levelLabel({ ...holding(false), volume: 0.1 })).toBe(
+        'Volume: 10%',
+      );
+      expect(levelLabel({ ...holding(false), volume: 0.5 })).toBe(
+        'Volume: 50%',
+      );
+      expect(levelLabel({ ...holding(false), volume: 1.0 })).toBe(
+        'Volume: 100%',
+      );
+      expect(
+        levelLabel({ ...holding(false), volume: 0.30000000000000004 }),
+      ).toBe('Volume: 30%');
+    });
+  });
+
+  describe('muteActionLabel', () => {
+    it('offers Mute only when playing and unmuted, and Unmute for all other combinations', () => {
+      expect(muteActionLabel({ ...holding(true), muted: false })).toBe('Mute');
+      expect(muteActionLabel({ ...holding(true), muted: true })).toBe('Unmute');
+      expect(muteActionLabel({ ...holding(false), muted: false })).toBe(
+        'Unmute',
+      );
+      expect(muteActionLabel({ ...holding(false), muted: true })).toBe(
+        'Unmute',
       );
     });
   });

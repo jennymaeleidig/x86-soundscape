@@ -159,12 +159,13 @@ textarea,
   cursor: inherit;
 }
 
-ul[role="menu-bar"],
-ul[role="menu-bar"] > li,
+ul[role="menubar"],
+ul[role="menubar"] > li,
 ul[role="menu"] > li,
 ul[role="menu"] > li > a,
-[role="menu-item"],
-[role="menu-item"] > a,
+ul[role="menu"] > li > button,
+[role="menuitem"]:not([aria-disabled="true"]),
+[role="menuitem"]:not([aria-disabled="true"]) > a,
 button:not(:disabled),
 .window button:not(:disabled),
 .title-bar button:not(:disabled) {

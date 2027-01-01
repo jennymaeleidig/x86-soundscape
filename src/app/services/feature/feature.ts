@@ -2,8 +2,8 @@ import { type Signal, type Type } from '@angular/core';
 
 /**
  * The identity of a Feature. It is deliberately apart from the Feature value:
- * the Desktop copies every row into its own position-carrying object, and a
- * lookup keyed on the row itself would silently stop matching after the copy.
+ * callers and wrappers (such as the Desktop's position-carrying objects) can
+ * carry or reconstruct descriptors without relying on Feature object identity.
  * The identity is the key; the row is the value.
  */
 export enum FeatureId {

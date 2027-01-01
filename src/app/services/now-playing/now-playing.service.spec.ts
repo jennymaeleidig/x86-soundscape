@@ -1,9 +1,15 @@
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
-import Stations from '../../data/stations';
 import { FakeTransport } from '../../../testing/fake-transport';
-import { drainMicrotasks, flush, withFakeTimers } from '../../../testing/flush';
-import { icyPayload, plainStation } from '../../../testing/icy';
+import { drainMicrotasks, withFakeTimers } from '../../../testing/flush';
+import {
+  azuracastStation,
+  icestatsObjectStation,
+  icestatsStation,
+  icyPayload,
+  noneStation,
+  plainStation,
+} from '../../../testing/icy';
 import { NowPlayingService } from './now-playing.service';
 import { NowPlaying } from './kinds';
 import { NowPlayingTransport } from './transport';
@@ -27,6 +33,16 @@ describe('NowPlayingService', () => {
     return done;
   }
 
+  /** Run under fake timers and stop the service before real timers return. */
+  const withStoppedFakeTimers = (body: () => Promise<void>) =>
+    withFakeTimers(async () => {
+      try {
+        await body();
+      } finally {
+        service.stop();
+      }
+    });
+
   beforeEach(() => {
     transport = new FakeTransport();
     TestBed.configureTestingModule({
@@ -36,115 +52,141 @@ describe('NowPlayingService', () => {
   });
 
   afterEach(() => {
+    service.stop();
     vi.restoreAllMocks();
   });
 
   it('shows the Station descriptor at once, for every kind, before any payload arrives', async () => {
-    const kinds = Stations.stations.filter((station) => station.metadataKind);
-    for (const station of kinds) {
-      const seen = await readings();
-      if (station.metadataKind?.kind !== 'none') {
-        transport.queue(transport.deferred().promise); // keep the attempt pending
+    await withStoppedFakeTimers(async () => {
+      const fixtures = [
+        plainStation(),
+        icestatsStation(),
+        icestatsObjectStation(),
+        azuracastStation(),
+        noneStation(),
+      ];
+      for (const station of fixtures) {
+        const seen = await readings();
+        if (station.metadataKind?.kind !== 'none') {
+          transport.queue(transport.deferred().promise);
+        }
+        service.tune(station);
+        expect(seen.at(-1)).toEqual({
+          artist: station.metaData!.artist,
+          title: station.metaData!.title,
+        });
       }
-      service.tune(station);
-      expect(seen.at(-1)).toEqual({
-        artist: station.metaData!.artist,
-        title: station.metaData!.title,
-      });
-    }
-    expect(kinds.length).toBeGreaterThanOrEqual(3);
+    });
   });
 
   it('replaces the descriptor with a track, and a payload carrying no track changes nothing', async () => {
-    const station = Stations.stations.find(
-      (candidate) => candidate.metadataKind?.kind === 'icestats',
-    )!;
-    const seen = await readings();
-    transport.queue(
-      icestatsPayload([
-        { yp_currently_playing: 'A Forest', artist: 'The Cure' },
-      ]),
-    );
-    service.tune(station);
-    await flush();
-    expect(seen.at(-1)).toEqual({ artist: 'The Cure', title: 'A Forest' });
+    await withStoppedFakeTimers(async () => {
+      const station = icestatsStation();
+      const seen = await readings();
+      transport.queue(
+        icestatsPayload([
+          { yp_currently_playing: 'A Forest', artist: 'The Cure' },
+        ]),
+        icestatsPayload([{ yp_currently_playing: '', artist: 'The Cure' }]),
+      );
+      service.tune(station);
+      await drainMicrotasks();
+      expect(transport.sources.length).toBe(1);
+      expect(seen.at(-1)).toEqual({ artist: 'The Cure', title: 'A Forest' });
 
-    transport.queue(icestatsPayload({ yp_currently_playing: '' }));
-    await flush();
-    expect(seen.at(-1)).toEqual({ artist: 'The Cure', title: 'A Forest' });
+      vi.advanceTimersByTime(15_000);
+      await drainMicrotasks();
+      expect(transport.sources.length).toBe(2);
+      expect(seen.at(-1)).toEqual({ artist: 'The Cure', title: 'A Forest' });
+    });
   });
 
   it('reads a payload the way its kind asks, and a Station naming no Kind gets icy once', async () => {
-    const plain = Stations.stations.find(
-      (candidate) => !candidate.metadataKind,
-    )!;
-    const azuracast = Stations.stations.find(
-      (candidate) => candidate.metadataKind?.kind === 'azuracast',
-    )!;
+    await withStoppedFakeTimers(async () => {
+      const plain = plainStation();
+      const azuracast = azuracastStation();
 
-    const seen = await readings();
-    transport.queue(icyPayload('Artist One - Title One'));
-    service.tune(plain);
-    await flush();
-    expect(seen.at(-1)).toEqual({ artist: 'Artist One', title: 'Title One' });
+      const seen = await readings();
+      transport.queue(icyPayload('Artist One - Title One'));
+      service.tune(plain);
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({
+        artist: 'Artist One',
+        title: 'Title One',
+      });
 
-    transport.queue(azuracastPayload('Artist Two', 'Title Two'));
-    service.tune(azuracast);
-    await flush();
-    expect(seen.at(-1)).toEqual({ artist: 'Artist Two', title: 'Title Two' });
+      transport.queue(azuracastPayload('Artist Two', 'Title Two'));
+      service.tune(azuracast);
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({
+        artist: 'Artist Two',
+        title: 'Title Two',
+      });
+    });
   });
 
   it('never fetches for a Station that polls none, and a malformed payload arrives as nothing', async () => {
-    const none = Stations.stations.find(
-      (candidate) => candidate.metadataKind?.kind === 'none',
-    );
-    const seen = await readings();
+    await withStoppedFakeTimers(async () => {
+      const none = noneStation();
+      const seen = await readings();
 
-    if (none) {
       service.tune(none);
+      await drainMicrotasks();
+      vi.advanceTimersByTime(60_000);
+      await drainMicrotasks();
       expect(transport.sources).toEqual([]);
-    }
+      expect(seen.at(-1)).toEqual({
+        artist: none.metaData!.artist,
+        title: none.metaData!.title,
+      });
 
-    const plain = Stations.stations.find(
-      (candidate) => !candidate.metadataKind,
-    )!;
-    transport.queue('not an icy payload at all');
-    service.tune(plain);
-    await flush();
-    expect(seen.at(-1)).toEqual({
-      artist: plain.metaData!.artist,
-      title: plain.metaData!.title,
+      const plain = plainStation();
+      transport.queue('not an icy payload at all');
+      service.tune(plain);
+      await drainMicrotasks();
+      expect(transport.sources.length).toBe(1);
+      expect(seen.at(-1)).toEqual({
+        artist: plain.metaData!.artist,
+        title: plain.metaData!.title,
+      });
     });
   });
 
   it('publishes undefined on stop, and a payload landing after the stop changes nothing', async () => {
-    const station = Stations.stations.find(
-      (candidate) => !candidate.metadataKind,
-    )!;
-    const seen = await readings();
-    transport.queue(icyPayload('Artist - Title'));
-    service.tune(station);
-    await flush();
-    expect(seen.at(-1)).toEqual({ artist: 'Artist', title: 'Title' });
+    await withStoppedFakeTimers(async () => {
+      const station = plainStation();
+      const seen = await readings();
+      transport.queue(icyPayload('Artist - Title'));
+      service.tune(station);
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({ artist: 'Artist', title: 'Title' });
 
-    const late = transport.deferred();
-    transport.queue(late.promise);
-    service.stop();
-    expect(seen.at(-1)).toBeUndefined();
-    expect(transport.cancelled).toBeGreaterThan(0);
+      const late = transport.deferred();
+      transport.queue(late.promise);
+      vi.advanceTimersByTime(15_000);
+      await drainMicrotasks();
+      expect(transport.sources.length).toBe(2);
 
-    // The ICY path provably can call back after teardown: the payload lands,
-    // and the reading the listener sees is still the stopped one.
-    late.resolve(icyPayload('Late - Track'));
-    await flush();
-    expect(seen.at(-1)).toBeUndefined();
+      const cancelledBeforeStop = transport.cancelled;
+      service.stop();
+      expect(seen.at(-1)).toBeUndefined();
+      expect(transport.cancelled).toBe(cancelledBeforeStop + 1);
+
+      // The ICY path provably can call back after teardown: the payload lands,
+      // and the reading the listener sees is still the stopped one, with no
+      // poll timer re-armed by the stale loop.
+      late.resolve(icyPayload('Late - Track'));
+      await drainMicrotasks();
+      expect(seen.at(-1)).toBeUndefined();
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 
   it('the first attempt is immediate, the next one gap after the settle, and never two in flight', async () => {
-    await withFakeTimers(async () => {
+    await withStoppedFakeTimers(async () => {
       const station = plainStation();
       const slow = transport.deferred();
-      transport.queue(slow.promise, transport.deferred().promise);
+      transport.queue(slow.promise, icyPayload('Second - Track'));
       service.tune(station);
       expect(transport.sources.length).toBe(1); // immediate, before any clock
 
@@ -459,36 +501,39 @@ describe('NowPlayingService', () => {
   });
 
   it('a re-tune tears the previous tracking down itself and always restarts', async () => {
-    const plain = Stations.stations.find(
-      (candidate) => !candidate.metadataKind,
-    )!;
-    const seen = await readings();
-    transport.queue(icyPayload('First - Track'));
-    service.tune(plain);
-    await flush();
-    expect(seen.at(-1)).toEqual({ artist: 'First', title: 'Track' });
+    await withStoppedFakeTimers(async () => {
+      const plain = plainStation();
+      const seen = await readings();
+      transport.queue(icyPayload('First - Track'));
+      service.tune(plain);
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({ artist: 'First', title: 'Track' });
 
-    // No stop, just tune again: the new attempt answers.
-    transport.queue(icyPayload('Second - Track'));
-    service.tune(plain);
-    await flush();
-    expect(transport.cancelled).toBeGreaterThan(0);
-    expect(seen.at(-1)).toEqual({ artist: 'Second', title: 'Track' });
+      // No stop, just tune again: the new attempt answers.
+      const cancelledBeforeRetune = transport.cancelled;
+      transport.queue(icyPayload('Second - Track'));
+      service.tune(plain);
+      await drainMicrotasks();
+      expect(transport.cancelled).toBe(cancelledBeforeRetune + 1);
+      expect(seen.at(-1)).toEqual({ artist: 'Second', title: 'Track' });
+    });
   });
 
   it('a late payload from a previous tune is ignored after a re-tune', async () => {
-    const station = plainStation();
-    const seen = await readings();
-    const late = transport.deferred();
-    transport.queue(late.promise);
-    service.tune(station); // first tune's attempt stalls
-    transport.queue(icyPayload('Fresh - Track'));
-    service.tune(station); // re-tune before the old payload lands
-    await drainMicrotasks();
-    expect(seen.at(-1)).toEqual({ artist: 'Fresh', title: 'Track' });
+    await withStoppedFakeTimers(async () => {
+      const station = plainStation();
+      const seen = await readings();
+      const late = transport.deferred();
+      transport.queue(late.promise);
+      service.tune(station); // first tune's attempt stalls
+      transport.queue(icyPayload('Fresh - Track'));
+      service.tune(station); // re-tune before the old payload lands
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({ artist: 'Fresh', title: 'Track' });
 
-    late.resolve(icyPayload('Stale - Track'));
-    await drainMicrotasks();
-    expect(seen.at(-1)).toEqual({ artist: 'Fresh', title: 'Track' });
+      late.resolve(icyPayload('Stale - Track'));
+      await drainMicrotasks();
+      expect(seen.at(-1)).toEqual({ artist: 'Fresh', title: 'Track' });
+    });
   });
 });
