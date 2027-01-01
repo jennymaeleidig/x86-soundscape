@@ -94,4 +94,47 @@ describe('AppletComponent', () => {
     expect(drag.setMoving).toHaveBeenNthCalledWith(1, true);
     expect(drag.setMoving).toHaveBeenNthCalledWith(2, false);
   });
+
+  it('activates the Feature once on touchend when not dragging', () => {
+    button().triggerEventHandler('touchend', {});
+
+    expect(activate).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not activate on touchend when the gesture was a drag', () => {
+    fixture.debugElement.triggerEventHandler('touchstart', {});
+    drag.dragging = true;
+
+    button().triggerEventHandler('touchend', {});
+
+    expect(activate).not.toHaveBeenCalled();
+  });
+
+  it('clears the drag state on host touchstart, so the next tap activates', () => {
+    fixture.debugElement.triggerEventHandler('touchstart', {});
+    drag.dragging = true;
+    button().triggerEventHandler('touchend', {});
+
+    fixture.debugElement.triggerEventHandler('touchstart', {});
+    button().triggerEventHandler('touchend', {});
+
+    expect(activate).toHaveBeenCalledTimes(1);
+  });
+
+  it('omits the title attribute when the Feature appearance has an undefined tooltip', () => {
+    const noTooltipFixture = TestBed.createComponent(AppletComponent);
+    noTooltipFixture.componentInstance.feature = {
+      id: FeatureId.About,
+      title: 'About',
+      appearance: signal({ icon: ICON, tooltip: undefined }),
+      activate,
+    };
+    noTooltipFixture.detectChanges();
+
+    const noTooltipButton = noTooltipFixture.debugElement.query(
+      By.css('button'),
+    ).nativeElement as HTMLButtonElement;
+    expect(noTooltipButton.hasAttribute('title')).toBe(false);
+    expect(noTooltipButton.getAttribute('title')).toBeNull();
+  });
 });
