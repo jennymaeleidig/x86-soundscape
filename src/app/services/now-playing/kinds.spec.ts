@@ -60,7 +60,12 @@ describe('resolveKind', () => {
       }),
     ).toEqual({ artist: 'Person', title: 'Right' });
     expect(
-      resolved.read({ icestats: { source: [{ title: '' }] } }),
+      resolved.read({
+        icestats: { source: [{ title: 'Wrong' }, { title: '' }] },
+      }),
+    ).toBeUndefined();
+    expect(
+      resolved.read({ icestats: { source: [{ title: 'Only one' }] } }),
     ).toBeUndefined();
   });
 

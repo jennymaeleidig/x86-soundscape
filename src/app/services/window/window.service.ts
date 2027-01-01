@@ -224,7 +224,7 @@ export class WindowService {
     this.openWindows.set(next);
   }
 
-  /** Whether the Window belongs to the last entry, which is the Active Window. */
+  /** Whether the Window is the last visible entry in openWindows, which is the Active Window. */
   isActive(id: FeatureId): boolean {
     return this.activeFeatureId() === id;
   }

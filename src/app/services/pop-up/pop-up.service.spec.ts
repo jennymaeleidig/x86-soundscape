@@ -161,5 +161,26 @@ describe('PopUpService', () => {
 
       expect(destroy).not.toHaveBeenCalled();
     });
+
+    it('throws when opening a Feature with no Pop-up view', () => {
+      expect(() => service.open(FeatureId.Weather)).toThrow(
+        'Weather has no Pop-up view',
+      );
+
+      expect(mount).not.toHaveBeenCalled();
+      expect(service.activeId()).toBeNull();
+    });
+
+    it('throws for an unsupported FeatureId before closing an already-open Pop-up or clearing activeId', () => {
+      service.open(FeatureId.About);
+
+      expect(() => service.open(FeatureId.Weather)).toThrow(
+        'Weather has no Pop-up view',
+      );
+
+      expect(mount).toHaveBeenCalledTimes(1);
+      expect(destroy).not.toHaveBeenCalled();
+      expect(service.activeId()).toBe(FeatureId.About);
+    });
   });
 });

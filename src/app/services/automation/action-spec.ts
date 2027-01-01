@@ -105,6 +105,9 @@ function parseArg(spec: ArgSpec, value: unknown, action: string): unknown {
       if (typeof value !== 'number') {
         throw new Error(`${action}: ${spec.label} must be a number`);
       }
+      if (!Number.isFinite(value)) {
+        throw new Error(`${action}: ${spec.label} must be a finite number`);
+      }
       spec.refine?.(value);
       return value;
     }
@@ -142,6 +145,11 @@ export function actionArgs<A extends unknown[]>(
       minItems,
     ),
     parse(rawArgs, action): A {
+      if (rawArgs.length > specs.length) {
+        throw new Error(
+          `${action}: expected at most ${specs.length} ${specs.length === 1 ? 'argument' : 'arguments'}, got ${rawArgs.length}`,
+        );
+      }
       return specs.map((spec, index) =>
         parseArg(spec, rawArgs[index], action),
       ) as A;
