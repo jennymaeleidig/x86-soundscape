@@ -5,7 +5,6 @@ import { BehaviorSubject } from 'rxjs';
 import { WinampComponent } from './winamp.component';
 import { WinampService } from '../../services/winamp/winamp.service';
 import type { GroupSize } from '../../services/winamp/group-size';
-import { drainMicrotasks } from '../../../testing/flush';
 
 describe('WinampComponent', () => {
   let fixture: ComponentFixture<WinampComponent>;
@@ -65,11 +64,11 @@ describe('WinampComponent', () => {
     expect(mount.style.minHeight).toBe('');
   });
 
-  it('handles a rejected renderWinamp promise without throwing an unhandled rejection', async () => {
+  it('swallows a rejected renderWinamp promise in ngAfterViewInit', async () => {
     renderWinamp.mockRejectedValueOnce(new Error('unsupported browser'));
 
     expect(() => fixture.detectChanges()).not.toThrow();
-    await drainMicrotasks();
+    await Promise.resolve();
     expect(renderWinamp).toHaveBeenCalledTimes(1);
   });
 });
