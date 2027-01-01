@@ -39,6 +39,11 @@ export class StationLinkService implements OnDestroy {
     });
   }
 
+  /** Resolves once the underlying Webamp engine has loaded and attached. */
+  whenReady(): Promise<void> {
+    return this.engine.whenReady().then(() => undefined);
+  }
+
   /** Applies the initial Station link once startup reaches its ordering point. */
   init(): void {
     this.applyUrl();
