@@ -93,7 +93,9 @@ describe('ArchiveService', () => {
 
   it('3.5 — count is fetched exactly once per subscribe across retries', async () => {
     const video = await new Promise<Video>((resolve, reject) => {
-      service.randomVideo(CHANNELS[1]).subscribe({ next: resolve, error: reject });
+      service
+        .randomVideo(CHANNELS[1])
+        .subscribe({ next: resolve, error: reject });
 
       // Page 1 is degenerate (no playable format), forcing a re-roll.
       // Page 2 is playable. Count is fetched only ONCE despite two page fetches.
@@ -142,7 +144,9 @@ describe('ArchiveService', () => {
 
   it('item-level format prefilter selects only playable candidates', async () => {
     const video = await new Promise<Video>((resolve, reject) => {
-      service.randomVideo(CHANNELS[3]).subscribe({ next: resolve, error: reject });
+      service
+        .randomVideo(CHANNELS[3])
+        .subscribe({ next: resolve, error: reject });
 
       flushCount(httpMock, 10);
       flushPage(httpMock, [

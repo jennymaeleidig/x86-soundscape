@@ -1,4 +1,1 @@
-#!/bin/sh
-. "$(dirname "$0")/_/husky.sh"
-
-npm run pretty
+npm run pretty:check && npm run lint && npm test

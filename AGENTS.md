@@ -15,3 +15,12 @@ Single-context — one `GLOSSARY.md` + `docs/adr/` at repo root. See `docs/agent
 ### Coding standards
 
 Read `CODING_STANDARDS.md` before writing or reviewing code.
+
+### Local verification
+
+Run these checks locally before opening a pull request:
+
+- `npm run pretty:check` — verify formatting without modifying files
+- `npm run pretty` — auto-format files with Prettier
+- `npm run lint` — run ESLint across TypeScript and HTML files
+- `npm test` — run unit tests

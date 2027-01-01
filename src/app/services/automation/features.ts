@@ -1,4 +1,8 @@
-import { externalFeatureId, type Feature, type WindowDescription } from '../feature/feature';
+import {
+  externalFeatureId,
+  type Feature,
+  type WindowDescription,
+} from '../feature/feature';
 import type { FeatureRegistry } from '../feature/feature-registry';
 import type { Options } from '../window/window.options';
 
@@ -37,9 +41,7 @@ export function windowFeature(
 ): WindowFeature {
   const feature = findFeature(features, id, action);
   if (!hasWindow(feature)) {
-    throw new Error(
-      `Feature "${externalFeatureId(feature.id)}" has no Window`,
-    );
+    throw new Error(`Feature "${externalFeatureId(feature.id)}" has no Window`);
   }
   return feature;
 }

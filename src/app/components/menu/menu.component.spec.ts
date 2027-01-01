@@ -297,11 +297,9 @@ describe('MenuComponent on Ambience', () => {
     const elsewhere = ambienceSounds.filter(
       (sound) => sound.path !== held.path,
     );
-    vi
-      .spyOn(Math, 'random')
-      .mockReturnValue(
-        (ambienceSounds.indexOf(elsewhere[0]) + 0.5) / ambienceSounds.length,
-      );
+    vi.spyOn(Math, 'random').mockReturnValue(
+      (ambienceSounds.indexOf(elsewhere[0]) + 0.5) / ambienceSounds.length,
+    );
 
     press('Shuffle');
     expect(ambience.state().sound).toEqual(elsewhere[0]);
