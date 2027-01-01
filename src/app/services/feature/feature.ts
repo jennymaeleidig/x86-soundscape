@@ -21,10 +21,14 @@ export function externalFeatureId(id: FeatureId): string {
   return FeatureId[id].toLowerCase();
 }
 
-/** How a Feature's Applet looks: the icon it shows and, when it has one, its tooltip. */
+/**
+ * How a Feature's Applet looks: the icon it shows, its tooltip when it has one,
+ * and its pressed state when the Applet acts as a toggle.
+ */
 export interface FeatureAppearance {
   icon: string;
   tooltip?: string;
+  pressed?: boolean;
 }
 
 /**
