@@ -40,16 +40,12 @@ describe('MenuComponent on Ambience', () => {
   const ambienceRow = (): DebugElement =>
     fixture.debugElement.query(By.css('#ambience-container'));
 
-  /** The Ambience submenu, the one place these items live. */
+  /** The Ambience submenu container, the one place these items live. */
   const submenu = () =>
-    fixture.debugElement
-      .queryAll(By.css('li[role="menu-item"]'))
-      .find((item) =>
-        item.nativeElement.textContent.trim().startsWith('Ambience'),
-      )!;
+    fixture.debugElement.query(By.css('ul[data-submenu="ambience"]'))!;
 
   /** The items of that submenu, in the order the listener reads them. */
-  const items = () => submenu().queryAll(By.css('li[role="menu-item"]'));
+  const items = () => submenu().queryAll(By.css('li.sys-menuitem'));
 
   const reading = (text: string): DebugElement => {
     const found = items().find(
@@ -90,7 +86,8 @@ describe('MenuComponent on Ambience', () => {
   };
 
   const press = (text: string) => {
-    reading(text).triggerEventHandler('click', {});
+    const control = reading(text).query(By.css('button')) ?? reading(text);
+    control.triggerEventHandler('click', {});
     fixture.detectChanges();
   };
 
@@ -146,9 +143,7 @@ describe('MenuComponent on Ambience', () => {
 
   /** The dropdown's own rows, in the order the listener reads them. */
   const menuRows = (): HTMLElement[] =>
-    [
-      ...submenu().query(By.css('ul[role="menu"]')).nativeElement.children,
-    ] as HTMLElement[];
+    [...submenu().nativeElement.children] as HTMLElement[];
 
   it('leads with the level, breaks it with the dotted divider, and closes the name below the solid rule', () => {
     const rows = menuRows();
@@ -161,16 +156,20 @@ describe('MenuComponent on Ambience', () => {
     // is one of them.
     expect(levelAt).toBe(0);
     expect(rows[levelAt + 1].className).toContain('divider');
+    expect(rows[levelAt + 1].getAttribute('role')).toBe('separator');
     expect(rows[levelAt + 1].querySelector('hr')).toBeFalsy();
     expect(labels[levelAt + 2]).toBe('Unmute');
 
     // The name closes the submenu, and the library's solid hr is what stands
     // between it and the controls.
     expect(rows[nameAt - 1].tagName).toBe('HR');
+    expect(rows[nameAt - 1].getAttribute('role')).toBe('separator');
     expect(nameAt).toBe(rows.length - 1);
 
     // system.css has no disabled menu row, so the semantics say it instead.
-    expect(levelRow().nativeElement.getAttribute('aria-disabled')).toBe('true');
+    expect(
+      levelRow().query(By.css('a')).nativeElement.getAttribute('aria-disabled'),
+    ).toBe('true');
   });
 
   it('prints the level, and a press of Volume + or Volume − moves it one step while nothing plays', () => {
@@ -212,7 +211,7 @@ describe('MenuComponent on Ambience', () => {
     // the marquee is the whole readout.
     const rows = () =>
       fixture.debugElement
-        .queryAll(By.css('li[role="menu-item"]'))
+        .queryAll(By.css('[role="menuitem"]'))
         .map((item) => item.nativeElement.textContent.trim());
     expect(rows()).not.toContain('Now Playing —');
     expect(bar()).toBe('Nothing playing');
@@ -319,12 +318,10 @@ describe('MenuComponent on Ambience', () => {
   });
 
   it('forwards Edit submenu playback controls to WinampService', () => {
-    const editSubmenu = fixture.debugElement
-      .queryAll(By.css('li[role="menu-item"]'))
-      .find((item) =>
-        item.nativeElement.textContent.trim().startsWith('Edit'),
-      )!;
-    const editItems = editSubmenu.queryAll(By.css('li[role="menu-item"]'));
+    const editSubmenu = fixture.debugElement.query(
+      By.css('ul[data-submenu="edit"]'),
+    )!;
+    const editItems = editSubmenu.queryAll(By.css('button[role="menuitem"]'));
 
     const clickEdit = (label: string) => {
       const item = editItems.find(
@@ -370,7 +367,7 @@ describe('MenuComponent Pop-ups', () => {
 
   const click = (label: string) => {
     const item = fixture.debugElement
-      .queryAll(By.css('li[role="menu-item"]'))
+      .queryAll(By.css('button[role="menuitem"]'))
       .find(
         (candidate) => candidate.nativeElement.textContent.trim() === label,
       );
@@ -443,5 +440,271 @@ describe('DecodeHtmlString', () => {
 
   it('returns an empty string for an empty input', () => {
     expect(pipe.transform('')).toBe('');
+  });
+});
+
+describe('MenuComponent ARIA roles and keyboard navigation', () => {
+  let fixture: ComponentFixture<MenuComponent>;
+  let popUpOpen: Mock;
+  let winamp: {
+    play: Mock;
+    pause: Mock;
+    prev: Mock;
+    stop: Mock;
+    next: Mock;
+    playbackState$: Subject<PlaybackState>;
+  };
+  let ambience: AmbienceService;
+
+  const host = (): HTMLElement => fixture.nativeElement as HTMLElement;
+
+  const topTriggers = (): HTMLButtonElement[] =>
+    Array.from(host().querySelectorAll<HTMLButtonElement>('[data-top-trigger]'));
+
+  const pressKey = (el: HTMLElement, key: string) => {
+    el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    fixture.detectChanges();
+  };
+
+  beforeEach(() => {
+    FakeAudio.install();
+    popUpOpen = vi.fn();
+    winamp = {
+      play: vi.fn(),
+      pause: vi.fn(),
+      prev: vi.fn(),
+      stop: vi.fn(),
+      next: vi.fn(),
+      playbackState$: new Subject<PlaybackState>(),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PopUpService, useValue: { open: popUpOpen } },
+        { provide: WinampService, useValue: winamp },
+        {
+          provide: NowPlayingService,
+          useValue: { nowPlaying$: new Subject() },
+        },
+        AmbienceService,
+      ],
+    });
+
+    fixture = TestBed.createComponent(MenuComponent);
+    fixture.detectChanges();
+    ambience = TestBed.inject(AmbienceService);
+  });
+
+  afterEach(() => {
+    FakeAudio.restore();
+  });
+
+  it('uses valid WAI-ARIA menubar, menu, menuitem, none, and separator roles with zero legacy hyphenated roles', () => {
+    expect(host().querySelectorAll('[role="menu-bar"]')).toHaveLength(0);
+    expect(host().querySelectorAll('[role="menu-item"]')).toHaveLength(0);
+
+    const menubar = host().querySelector('ul[role="menubar"]');
+    expect(menubar).toBeTruthy();
+    expect(menubar?.getAttribute('aria-label')).toBeTruthy();
+
+    const submenus = host().querySelectorAll('ul[role="menu"]');
+    expect(submenus).toHaveLength(4);
+
+    // Every submenu trigger exposes aria-haspopup="menu" and aria-expanded="false" initially
+    const triggers = topTriggers();
+    expect(triggers.map((t) => t.textContent?.trim())).toEqual([
+      'About',
+      'Latest',
+      'Edit',
+      'View',
+      'Contact',
+      'Ambience',
+    ]);
+    for (const trigger of triggers.slice(2)) {
+      expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    }
+
+    // Dividers use role="separator"
+    const separators = host().querySelectorAll('[role="separator"]');
+    expect(separators.length).toBeGreaterThanOrEqual(3);
+
+    // #scroll-container is a non-focusable status readout outside the menubar
+    const scrollContainer = host().querySelector('#scroll-container');
+    expect(scrollContainer).toBeTruthy();
+    expect(scrollContainer?.hasAttribute('tabindex')).toBe(false);
+    expect(scrollContainer?.getAttribute('role')).not.toBe('menu-item');
+    expect(menubar?.contains(scrollContainer)).toBe(false);
+  });
+
+  it('renders all 5 Edit actions and all 5 Ambience actions as native buttons, and View/Contact links as anchors', () => {
+    const editButtons = Array.from(
+      host().querySelectorAll<HTMLButtonElement>(
+        '[data-submenu="edit"] button[type="button"][role="menuitem"]',
+      ),
+    );
+    expect(editButtons.map((b) => b.textContent?.trim())).toEqual([
+      'Play',
+      'Pause',
+      'Previous',
+      'Stop',
+      'Next',
+    ]);
+
+    const ambienceButtons = Array.from(
+      host().querySelectorAll<HTMLButtonElement>(
+        '[data-submenu="ambience"] button[type="button"][role="menuitem"]',
+      ),
+    );
+    expect(ambienceButtons.map((b) => b.textContent?.trim())).toEqual([
+      'Unmute',
+      'Play',
+      'Shuffle',
+      'Volume +',
+      'Volume -',
+    ]);
+
+    const viewLinks = Array.from(
+      host().querySelectorAll<HTMLAnchorElement>(
+        '[data-submenu="view"] a[href][role="menuitem"]',
+      ),
+    );
+    expect(viewLinks).toHaveLength(4);
+
+    const contactLinks = Array.from(
+      host().querySelectorAll<HTMLAnchorElement>(
+        '[data-submenu="contact"] a[href][role="menuitem"]',
+      ),
+    );
+    expect(contactLinks).toHaveLength(2);
+  });
+
+  it('opens About and Latest pop-ups with Enter and Space', () => {
+    const [about, latest] = topTriggers();
+
+    pressKey(about, 'Enter');
+    pressKey(latest, ' ');
+
+    expect(popUpOpen.mock.calls).toEqual([
+      [FeatureId.About],
+      [FeatureId.Announcements],
+    ]);
+  });
+
+  it('supports roving tabindex, ArrowLeft/ArrowRight, and Home/End across top-level triggers', () => {
+    const triggers = topTriggers();
+    expect(triggers[0].getAttribute('tabindex')).toBe('0');
+    expect(triggers.slice(1).every((t) => t.getAttribute('tabindex') === '-1')).toBe(true);
+
+    triggers[0].focus();
+    pressKey(triggers[0], 'ArrowRight');
+    expect(document.activeElement).toBe(triggers[1]);
+    expect(triggers[1].getAttribute('tabindex')).toBe('0');
+    expect(triggers[0].getAttribute('tabindex')).toBe('-1');
+
+    pressKey(triggers[1], 'End');
+    expect(document.activeElement).toBe(triggers[5]);
+    expect(triggers[5].getAttribute('tabindex')).toBe('0');
+
+    pressKey(triggers[5], 'ArrowRight');
+    expect(document.activeElement).toBe(triggers[0]);
+
+    pressKey(triggers[0], 'ArrowLeft');
+    expect(document.activeElement).toBe(triggers[5]);
+
+    pressKey(triggers[5], 'Home');
+    expect(document.activeElement).toBe(triggers[0]);
+  });
+
+  it('opens submenus with Enter, Space, and ArrowDown, navigates with ArrowUp/ArrowDown, and dismisses with Escape returning focus', () => {
+    const triggers = topTriggers();
+    const editTrigger = triggers[2];
+    const editMenu = host().querySelector<HTMLElement>('[data-submenu="edit"]')!;
+    const editItems = Array.from(
+      editMenu.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]'),
+    );
+
+    editTrigger.focus();
+    pressKey(editTrigger, 'ArrowDown');
+    expect(editTrigger.getAttribute('aria-expanded')).toBe('true');
+    expect(editMenu.classList).toContain('open');
+    expect(document.activeElement).toBe(editItems[0]);
+
+    // Navigate down and wrap around
+    pressKey(editItems[0], 'ArrowDown');
+    expect(document.activeElement).toBe(editItems[1]);
+
+    pressKey(editItems[1], 'End');
+    expect(document.activeElement).toBe(editItems[4]);
+
+    pressKey(editItems[4], 'ArrowDown');
+    expect(document.activeElement).toBe(editItems[0]);
+
+    pressKey(editItems[0], 'ArrowUp');
+    expect(document.activeElement).toBe(editItems[4]);
+
+    // Escape closes submenu and restores focus to Edit trigger
+    pressKey(editItems[4], 'Escape');
+    expect(editTrigger.getAttribute('aria-expanded')).toBe('false');
+    expect(editMenu.classList).not.toContain('open');
+    expect(document.activeElement).toBe(editTrigger);
+
+    // Space also opens submenu
+    pressKey(editTrigger, ' ');
+    expect(editTrigger.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(editItems[0]);
+
+    // Enter on Edit trigger re-opens after Escape
+    pressKey(editItems[0], 'Escape');
+    pressKey(editTrigger, 'Enter');
+    expect(editTrigger.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(editItems[0]);
+  });
+
+  it('triggers all 5 Edit actions and all 5 Ambience actions via Enter and Space', () => {
+    const editButtons = Array.from(
+      host().querySelectorAll<HTMLButtonElement>(
+        '[data-submenu="edit"] button[role="menuitem"]',
+      ),
+    );
+    pressKey(editButtons[0], 'Enter');
+    pressKey(editButtons[1], ' ');
+    pressKey(editButtons[2], 'Enter');
+    pressKey(editButtons[3], ' ');
+    pressKey(editButtons[4], 'Enter');
+
+    expect(winamp.play).toHaveBeenCalledTimes(1);
+    expect(winamp.pause).toHaveBeenCalledTimes(1);
+    expect(winamp.prev).toHaveBeenCalledTimes(1);
+    expect(winamp.stop).toHaveBeenCalledTimes(1);
+    expect(winamp.next).toHaveBeenCalledTimes(1);
+
+    const ambienceTrigger = topTriggers()[5];
+    pressKey(ambienceTrigger, 'Enter');
+    const ambienceButtons = Array.from(
+      host().querySelectorAll<HTMLButtonElement>(
+        '[data-submenu="ambience"] button[role="menuitem"]',
+      ),
+    );
+    // First focusable item skips the aria-disabled Volume readout
+    expect(document.activeElement).toBe(ambienceButtons[0]);
+
+    // Volume + (Enter) and Volume - (Space)
+    expect(ambience.state().volume).toBe(0.5);
+    pressKey(ambienceButtons[3], 'Enter');
+    expect(ambience.state().volume).toBeCloseTo(0.6);
+    pressKey(ambienceButtons[4], ' ');
+    expect(ambience.state().volume).toBeCloseTo(0.5);
+
+    // Unmute (Enter), Stop/Play (Space), Shuffle (Enter)
+    pressKey(ambienceButtons[0], 'Enter');
+    expect(ambience.state().muted).toBe(false);
+    expect(ambience.state().playing).toBe(true);
+
+    pressKey(ambienceButtons[1], ' ');
+    expect(ambience.state().playing).toBe(false);
+
+    pressKey(ambienceButtons[2], 'Enter');
+    expect(ambience.state().playing).toBe(true);
   });
 });
