@@ -2,8 +2,9 @@ import { Inject, Injectable } from '@angular/core';
 import type { AppState } from 'webamp';
 import Stations, { type Station } from '../../data/stations';
 import type { StationLinkEngine } from '../station-link/station-link';
-import { WEBAMP_ENGINE } from './engine';
-import type { Engine } from './engine';
+import { WEBAMP_ENGINE_LOADER } from './engine';
+import type { Engine, EngineLoader } from './engine';
+import type { EnginePlaybackStatus } from './playback-state';
 import {
   WINAMP_WINDOW_IDS,
   defaultWinampWindows,
@@ -52,6 +53,11 @@ function lastSelectedId(selectedTracks: readonly number[]): number | undefined {
   return selectedTracks[selectedTracks.length - 1];
 }
 
+interface PendingStoreSubscriber {
+  onChange: () => void;
+  unsubscribe: (() => void) | null;
+}
+
 /**
  * One adapter over the Webamp store: it owns the store protocol (window
  * geometry, playlist reads and scroll, Station ↔ track identity) and exposes
@@ -65,6 +71,9 @@ export class WebampAdapter implements StationLinkEngine {
   );
   private readonly selectionListeners = new Set<() => void>();
   private readonly currentListeners = new Set<() => void>();
+  private readonly pendingStoreSubscribers = new Set<PendingStoreSubscriber>();
+  private webamp: Engine | null = null;
+  private enginePromise: Promise<Engine> | null = null;
   private unsubscribeStore: (() => void) | undefined;
   private prevSelected: number[] = [];
   private prevLastSelectedIndex: number | null = null;
@@ -72,11 +81,52 @@ export class WebampAdapter implements StationLinkEngine {
   private selected: Station | undefined;
   private current: Station | undefined;
 
-  constructor(@Inject(WEBAMP_ENGINE) private readonly webamp: Engine) {}
+  constructor(
+    @Inject(WEBAMP_ENGINE_LOADER) private readonly loadEngine: EngineLoader,
+  ) {}
+
+  /** Returns the loaded engine if already attached, or `null` before load. */
+  loadedEngine(): Engine | null {
+    return this.webamp;
+  }
+
+  /**
+   * Loads the engine once on demand, attaches any pending store subscribers
+   * and selection/current observers, and resolves to the engine instance.
+   */
+  whenReady(): Promise<Engine> {
+    if (this.webamp) {
+      return Promise.resolve(this.webamp);
+    }
+    if (!this.enginePromise) {
+      this.enginePromise = this.loadEngine().then(
+        (engine) => this.attachEngine(engine),
+        (error: unknown) => {
+          this.enginePromise = null;
+          throw error;
+        },
+      );
+    }
+    return this.enginePromise;
+  }
+
+  /** The engine's current playback status, defaulting to `'STOPPED'` before load. */
+  playerMediaStatus(): EnginePlaybackStatus {
+    return this.webamp ? this.webamp.getPlayerMediaStatus() : 'STOPPED';
+  }
 
   /** Subscribes to engine store changes without exposing the store. */
   subscribe(onChange: () => void): () => void {
-    return this.webamp.store.subscribe(onChange);
+    if (this.webamp) {
+      return this.webamp.store.subscribe(onChange);
+    }
+    const entry: PendingStoreSubscriber = { onChange, unsubscribe: null };
+    this.pendingStoreSubscribers.add(entry);
+    return () => {
+      this.pendingStoreSubscribers.delete(entry);
+      entry.unsubscribe?.();
+      entry.unsubscribe = null;
+    };
   }
 
   /** The open-window group size, read from the store inside the adapter. */
@@ -90,6 +140,9 @@ export class WebampAdapter implements StationLinkEngine {
 
   /** Tunes a Station in place: reopen, select its row, play. */
   tune(station: Station): void {
+    if (!this.webamp) {
+      return;
+    }
     this.webamp.reopen();
     const trackId = this.playlistTrackId(station);
     if (trackId != null) {
@@ -100,6 +153,9 @@ export class WebampAdapter implements StationLinkEngine {
 
   /** Loads the whole playlist and plays it, with no Station selected. */
   playAll(stations: readonly Station[]): void {
+    if (!this.webamp) {
+      return;
+    }
     this.webamp.reopen();
     this.webamp.setTracksToPlay([...stations]);
     this.webamp.play();
@@ -110,6 +166,9 @@ export class WebampAdapter implements StationLinkEngine {
   selectedStation(): Station | undefined {
     if (this.unsubscribeStore) {
       return this.selected;
+    }
+    if (!this.webamp) {
+      return undefined;
     }
     const state = this.webamp.store.getState();
     return stationForTrackId(
@@ -123,10 +182,16 @@ export class WebampAdapter implements StationLinkEngine {
     if (this.unsubscribeStore) {
       return this.current;
     }
+    if (!this.webamp) {
+      return undefined;
+    }
     return this.readCurrent(this.webamp.store.getState());
   }
 
   selectStation(station: Station): void {
+    if (!this.webamp) {
+      return;
+    }
     const state = this.webamp.store.getState();
     if (
       state.playlist.selectedTracks.length === 1 &&
@@ -142,13 +207,19 @@ export class WebampAdapter implements StationLinkEngine {
   }
 
   playlistTrackId(station: Station): number | undefined {
+    if (!this.webamp) {
+      return undefined;
+    }
     const state = this.webamp.store.getState();
     const index = playlistIndexFor(state, station, this.byUrl);
     return index >= 0 ? state.playlist.trackOrder[index] : undefined;
   }
 
   clearSelection(): void {
-    if (this.webamp.store.getState().playlist.selectedTracks.length === 0) {
+    if (
+      !this.webamp ||
+      this.webamp.store.getState().playlist.selectedTracks.length === 0
+    ) {
       return;
     }
     this.webamp.store.dispatch({ type: 'SELECT_ZERO' });
@@ -173,6 +244,9 @@ export class WebampAdapter implements StationLinkEngine {
   }
 
   open(): void {
+    if (!this.webamp) {
+      return;
+    }
     const state = this.webamp.store.getState();
     if (
       this.webamp.getPlayerMediaStatus() === 'CLOSED' ||
@@ -191,6 +265,9 @@ export class WebampAdapter implements StationLinkEngine {
   }
 
   reveal(station: Station): void {
+    if (!this.webamp) {
+      return;
+    }
     const state = this.webamp.store.getState();
     const index = playlistIndexFor(state, station, this.byUrl);
     if (index < 0) {
@@ -225,6 +302,9 @@ export class WebampAdapter implements StationLinkEngine {
   // --- Playlist scroll ---
 
   playlistScrollOffset(): number {
+    if (!this.webamp) {
+      return 0;
+    }
     const state = this.webamp.store.getState();
     return playlistScrollOffsetForPosition(
       state.display.playlistScrollPosition,
@@ -236,6 +316,9 @@ export class WebampAdapter implements StationLinkEngine {
   setPlaylistScroll(position: number): void {
     if (!Number.isInteger(position)) {
       throw new Error('setPlaylistScroll: position must be an integer');
+    }
+    if (!this.webamp) {
+      return;
     }
     const state = this.webamp.store.getState();
     const trackCount = state.playlist.trackOrder.length;
@@ -251,21 +334,24 @@ export class WebampAdapter implements StationLinkEngine {
     if (!Number.isInteger(delta)) {
       throw new Error('scrollPlaylist: delta must be an integer');
     }
+    if (!this.webamp) {
+      return;
+    }
     this.setPlaylistScroll(this.playlistScrollOffset() + delta);
   }
 
   // --- Windows ---
 
   private storeWindows() {
-    return this.webamp.store.getState().windows.genWindows;
+    return this.webamp ? this.webamp.store.getState().windows.genWindows : {};
   }
 
   isDoubleSize(): boolean {
-    return this.webamp.store.getState().display.doubled;
+    return this.webamp ? this.webamp.store.getState().display.doubled : false;
   }
 
   isClosed(): boolean {
-    return this.webamp.store.getState().display.closed;
+    return this.webamp ? this.webamp.store.getState().display.closed : false;
   }
 
   winampWindows(): WinampWindowsState {
@@ -298,6 +384,7 @@ export class WebampAdapter implements StationLinkEngine {
   }
 
   setWindowOpen(id: WinampWindowId, open: boolean): void {
+    if (!this.webamp) return;
     if (this.storeWindows()[id]?.open === open) return;
     this.webamp.store.dispatch({
       type: open ? 'TOGGLE_WINDOW' : 'CLOSE_WINDOW',
@@ -306,7 +393,7 @@ export class WebampAdapter implements StationLinkEngine {
   }
 
   dispatchPositions(positions: WinampPositionMap): void {
-    if (Object.keys(positions).length === 0) return;
+    if (!this.webamp || Object.keys(positions).length === 0) return;
     this.webamp.store.dispatch({
       type: 'UPDATE_WINDOW_POSITIONS',
       positions,
@@ -438,7 +525,38 @@ export class WebampAdapter implements StationLinkEngine {
     );
   }
 
+  private attachEngine(engine: Engine): Engine {
+    if (this.webamp) {
+      return this.webamp;
+    }
+    this.webamp = engine;
+    for (const entry of [...this.pendingStoreSubscribers]) {
+      if (!this.pendingStoreSubscribers.has(entry)) {
+        continue;
+      }
+      entry.unsubscribe = engine.store.subscribe(entry.onChange);
+      entry.onChange();
+    }
+    if (this.selectionListeners.size > 0 || this.currentListeners.size > 0) {
+      this.startStoreSubscription();
+      if (this.selected !== undefined) {
+        for (const cb of [...this.selectionListeners]) {
+          cb();
+        }
+      }
+      if (this.current !== undefined) {
+        for (const cb of [...this.currentListeners]) {
+          cb();
+        }
+      }
+    }
+    return engine;
+  }
+
   private refresh(): void {
+    if (!this.webamp) {
+      return;
+    }
     const state = this.webamp.store.getState();
     this.updateLastActed(state);
     const nextSelected = stationForTrackId(
@@ -462,7 +580,7 @@ export class WebampAdapter implements StationLinkEngine {
   }
 
   private startStoreSubscription(): void {
-    if (this.unsubscribeStore) {
+    if (this.unsubscribeStore || !this.webamp) {
       return;
     }
     const state = this.webamp.store.getState();

@@ -20,7 +20,7 @@ import { SEARCH_URL } from '../../../testing/archive-http';
 import { AutomationService } from './automation.service';
 import { StationLinkService } from '../station-link/station-link.service';
 import Stations, { type Station } from '../../data/stations';
-import { WEBAMP_ENGINE } from '../winamp/engine';
+import { WEBAMP_ENGINE_LOADER } from '../winamp/engine';
 import { DesktopBounds } from '../window/desktop-bounds';
 import { MountService } from '../mount/mount';
 import {
@@ -111,6 +111,7 @@ function weatherMock(): WeatherMock {
 
 function winampMock() {
   return {
+    whenReady: vi.fn(() => Promise.resolve()),
     reopenWinamp: vi.fn(),
     openWinampWindow: vi.fn(),
     closeWinampWindow: vi.fn(),
@@ -193,6 +194,7 @@ function setupAutomationFixture(options: AutomationFixtureOptions = {}) {
       provide: StationLinkService,
       useValue: {
         selectedStation: options.selectedStation ?? (() => undefined),
+        whenReady: () => Promise.resolve(),
         init: () => undefined,
       },
     });
@@ -226,7 +228,7 @@ const command = (action: unknown, args: unknown = []) =>
 async function becomeReady(appRef?: ApplicationRef): Promise<void> {
   const ref = appRef ?? TestBed.inject(ApplicationRef);
   ref.tick();
-  await drainMicrotasks();
+  await window.x86.whenReady();
 }
 
 describe('AutomationService', () => {
@@ -1634,7 +1636,10 @@ describe('AutomationService URL bootstrap with the real Station link service', (
       spyConsoleError: true,
       provideStationLink: false,
       providers: () => [
-        { provide: WEBAMP_ENGINE, useValue: new LinkStoreEngine() },
+        {
+          provide: WEBAMP_ENGINE_LOADER,
+          useValue: () => Promise.resolve(new LinkStoreEngine()),
+        },
       ],
     }));
   });
@@ -1666,6 +1671,57 @@ describe('AutomationService URL bootstrap with the real Station link service', (
     ]);
     expect(winamp.tuneStation).toHaveBeenCalledWith(first.slug);
     expect(window.x86.getState().ready).toBe(true);
+  });
+
+  it('waits for the async engine loader before applying Station links, flushing queued commands, and emitting x86:ready', async () => {
+    const first = Stations.stations[0];
+    let resolveEngine!: (engine: LinkStoreEngine) => void;
+    const pendingEngine = new Promise<LinkStoreEngine>((resolve) => {
+      resolveEngine = resolve;
+    });
+    TestBed.resetTestingModule();
+    cleanupAutomationFixture(desktop);
+    ({ desktop, winamp } = setupAutomationFixture({
+      desktopRect: desktopRect(),
+      spyConsoleError: true,
+      provideStationLink: false,
+      providers: () => [
+        { provide: WEBAMP_ENGINE_LOADER, useValue: () => pendingEngine },
+      ],
+    }));
+    window.history.replaceState(null, '', `/station/${first.slug}?autoplay=1`);
+
+    let readyEventCount = 0;
+    const onReady = () => {
+      readyEventCount += 1;
+    };
+    window.addEventListener('x86:ready', onReady);
+    try {
+      TestBed.inject(AutomationService);
+      const links = TestBed.inject(StationLinkService);
+      const appRef = TestBed.inject(ApplicationRef);
+      const readyPromise = window.x86.whenReady();
+      command('open', ['about']);
+
+      appRef.tick();
+      await drainMicrotasks();
+
+      expect(window.x86.getState().ready).toBe(false);
+      expect(readyEventCount).toBe(0);
+      expect(links.selectedStation()).toBeUndefined();
+      expect(winamp.tuneStation).not.toHaveBeenCalled();
+
+      resolveEngine(new LinkStoreEngine());
+      const snapshot = await readyPromise;
+
+      expect(snapshot.ready).toBe(true);
+      expect(readyEventCount).toBe(1);
+      expect(links.selectedStation()).toBe(first);
+      expect(winamp.tuneStation).toHaveBeenCalledWith(first.slug);
+      expect(window.x86.listWindows().map((w) => w.id)).toEqual(['about']);
+    } finally {
+      window.removeEventListener('x86:ready', onReady);
+    }
   });
 
   it('selects and autoplays a ?station query without rewriting the initial URL to a path', async () => {
