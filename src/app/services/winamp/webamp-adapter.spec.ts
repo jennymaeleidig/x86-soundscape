@@ -207,16 +207,19 @@ const UNKNOWN_STATION: Station = {
   duration: 5999,
 };
 
-function createAdapter(stations: readonly Station[] = Stations.stations) {
+async function createAdapter(stations: readonly Station[] = Stations.stations) {
   const engine = new FakeEngine(stations);
-  const adapter = new WebampAdapter(engine as unknown as Engine);
+  const adapter = new WebampAdapter(() =>
+    Promise.resolve(engine as unknown as Engine),
+  );
+  await adapter.whenReady();
   return { engine, adapter };
 }
 
 describe('WebampAdapter', () => {
   describe('store lifecycle and unsubscribed fallback reads', () => {
-    it('reads selectedStation and currentStation directly from the store before subscribing', () => {
-      const { engine, adapter } = createAdapter();
+    it('reads selectedStation and currentStation directly from the store before subscribing', async () => {
+      const { engine, adapter } = await createAdapter();
       const first = Stations.stations[0];
       const second = Stations.stations[1];
 
@@ -233,8 +236,8 @@ describe('WebampAdapter', () => {
       expect(engine.subscribeCalls).toBe(0);
     });
 
-    it('shares one store subscription across mixed listeners and unsubscribes only when the last listener detaches', () => {
-      const { engine, adapter } = createAdapter();
+    it('shares one store subscription across mixed listeners and unsubscribes only when the last listener detaches', async () => {
+      const { engine, adapter } = await createAdapter();
       let selectionEvents = 0;
       let currentEvents = 0;
 
@@ -276,8 +279,8 @@ describe('WebampAdapter', () => {
       expect(engine.unsubscribeCalls).toBe(1);
     });
 
-    it('falls back to live store reads after stopStoreSubscriptionIfIdle runs', () => {
-      const { engine, adapter } = createAdapter();
+    it('falls back to live store reads after stopStoreSubscriptionIfIdle runs', async () => {
+      const { engine, adapter } = await createAdapter();
       const unsubSelection = adapter.observeSelection(() => {});
       const unsubCurrent = adapter.observeCurrentTrack(() => {});
 
@@ -309,8 +312,8 @@ describe('WebampAdapter', () => {
   });
 
   describe('idempotency guards', () => {
-    it('selectStation is a no-op when the station is already the sole selected track', () => {
-      const { engine, adapter } = createAdapter();
+    it('selectStation is a no-op when the station is already the sole selected track', async () => {
+      const { engine, adapter } = await createAdapter();
       const station = Stations.stations[2];
 
       engine.state.playlist.selectedTracks = [2];
@@ -321,16 +324,16 @@ describe('WebampAdapter', () => {
       expect(engine.actions).toEqual([]);
     });
 
-    it('selectStation is a no-op for an unknown station not in the playlist', () => {
-      const { engine, adapter } = createAdapter();
+    it('selectStation is a no-op for an unknown station not in the playlist', async () => {
+      const { engine, adapter } = await createAdapter();
 
       adapter.selectStation(UNKNOWN_STATION);
 
       expect(engine.actions).toEqual([]);
     });
 
-    it('selectStation dispatches CLICKED_TRACK when narrowing a multi-selection to the active station', () => {
-      const { engine, adapter } = createAdapter();
+    it('selectStation dispatches CLICKED_TRACK when narrowing a multi-selection to the active station', async () => {
+      const { engine, adapter } = await createAdapter();
       const station = Stations.stations[2];
 
       engine.state.playlist.selectedTracks = [1, 2];
@@ -341,8 +344,8 @@ describe('WebampAdapter', () => {
       expect(engine.actions).toEqual([{ type: 'CLICKED_TRACK', index: 2 }]);
     });
 
-    it('clearSelection is a no-op when no tracks are selected and dispatches SELECT_ZERO otherwise', () => {
-      const { engine, adapter } = createAdapter();
+    it('clearSelection is a no-op when no tracks are selected and dispatches SELECT_ZERO otherwise', async () => {
+      const { engine, adapter } = await createAdapter();
 
       adapter.clearSelection();
       expect(engine.actions).toEqual([]);
@@ -352,8 +355,8 @@ describe('WebampAdapter', () => {
       expect(engine.actions).toEqual([{ type: 'SELECT_ZERO' }]);
     });
 
-    it('dispatchPositions is a no-op for an empty map and dispatches UPDATE_WINDOW_POSITIONS otherwise', () => {
-      const { engine, adapter } = createAdapter();
+    it('dispatchPositions is a no-op for an empty map and dispatches UPDATE_WINDOW_POSITIONS otherwise', async () => {
+      const { engine, adapter } = await createAdapter();
 
       adapter.dispatchPositions({});
       expect(engine.actions).toEqual([]);
@@ -371,8 +374,8 @@ describe('WebampAdapter', () => {
   });
 
   describe('multi-selection fallbacks', () => {
-    it('readDeliberateSelection falls back to lastSelectedIndex when lastActedTrackId leaves selectedTracks', () => {
-      const { engine, adapter } = createAdapter();
+    it('readDeliberateSelection falls back to lastSelectedIndex when lastActedTrackId leaves selectedTracks', async () => {
+      const { engine, adapter } = await createAdapter();
       const unsub = adapter.observeSelection(() => {});
 
       // Establish lastActedTrackId = 1 while subscribed.
@@ -389,8 +392,8 @@ describe('WebampAdapter', () => {
       expect(adapter.selectedStation()).toBe(Stations.stations[0]);
     });
 
-    it('readDeliberateSelection falls back to the last selected track when neither lastActedTrackId nor anchor is selected', () => {
-      const { engine, adapter } = createAdapter();
+    it('readDeliberateSelection falls back to the last selected track when neither lastActedTrackId nor anchor is selected', async () => {
+      const { engine, adapter } = await createAdapter();
       const unsub = adapter.observeSelection(() => {});
 
       engine.state.playlist.selectedTracks = [1];
@@ -408,8 +411,8 @@ describe('WebampAdapter', () => {
       expect(adapter.selectedStation()).toBe(Stations.stations[3]);
     });
 
-    it('updateLastActed falls back to the last remaining selected track when Ctrl-click deselects the anchor', () => {
-      const { engine, adapter } = createAdapter();
+    it('updateLastActed falls back to the last remaining selected track when Ctrl-click deselects the anchor', async () => {
+      const { engine, adapter } = await createAdapter();
       const observed: (Station | undefined)[] = [];
       const unsub = adapter.observeSelection(() => {
         observed.push(adapter.selectedStation());
@@ -439,8 +442,8 @@ describe('WebampAdapter', () => {
   });
 
   describe('playlist reopen and reveal bounds', () => {
-    it('open dispatches TOGGLE_WINDOW for playlist when genWindows.playlist.open is false', () => {
-      const { engine, adapter } = createAdapter();
+    it('open dispatches TOGGLE_WINDOW for playlist when genWindows.playlist.open is false', async () => {
+      const { engine, adapter } = await createAdapter();
       engine.state.windows.genWindows['playlist'].open = false;
 
       adapter.open();
@@ -452,8 +455,8 @@ describe('WebampAdapter', () => {
       expect(engine.state.windows.genWindows['playlist'].open).toBe(true);
     });
 
-    it('open reopens a closed player and reopens a closed playlist window', () => {
-      const { engine, adapter } = createAdapter();
+    it('open reopens a closed player and reopens a closed playlist window', async () => {
+      const { engine, adapter } = await createAdapter();
       engine.state.display.closed = true;
       engine.mediaStatus = 'CLOSED';
       engine.state.windows.genWindows['playlist'].open = false;
@@ -468,8 +471,8 @@ describe('WebampAdapter', () => {
       expect(engine.state.windows.genWindows['playlist'].open).toBe(true);
     });
 
-    it('open is a no-op when both player and playlist window are already open', () => {
-      const { engine, adapter } = createAdapter();
+    it('open is a no-op when both player and playlist window are already open', async () => {
+      const { engine, adapter } = await createAdapter();
 
       adapter.open();
 
@@ -477,25 +480,25 @@ describe('WebampAdapter', () => {
       expect(engine.actions).toEqual([]);
     });
 
-    it('reveal returns early for an unknown station', () => {
-      const { engine, adapter } = createAdapter();
+    it('reveal returns early for an unknown station', async () => {
+      const { engine, adapter } = await createAdapter();
 
       adapter.reveal(UNKNOWN_STATION);
 
       expect(engine.actions).toEqual([]);
     });
 
-    it('reveal returns early when playlist overflow is zero', () => {
+    it('reveal returns early when playlist overflow is zero', async () => {
       const fewStations = Stations.stations.slice(0, visiblePlaylistRows(0));
-      const { engine, adapter } = createAdapter(fewStations);
+      const { engine, adapter } = await createAdapter(fewStations);
 
       adapter.reveal(fewStations[fewStations.length - 1]);
 
       expect(engine.actions).toEqual([]);
     });
 
-    it('reveal returns early when the target row is already visible', () => {
-      const { engine, adapter } = createAdapter();
+    it('reveal returns early when the target row is already visible', async () => {
+      const { engine, adapter } = await createAdapter();
       // With sizeY = 0, visible rows are indices 0..3 at offset 0.
       adapter.reveal(Stations.stations[2]);
       expect(engine.actions).toEqual([]);
@@ -515,8 +518,8 @@ describe('WebampAdapter', () => {
       expect(visiblePlaylistRows(4)).toBe(13);
     });
 
-    it('reveal scrolls using non-zero sizeY bounds and respects expanded visibility', () => {
-      const { engine, adapter } = createAdapter();
+    it('reveal scrolls using non-zero sizeY bounds and respects expanded visibility', async () => {
+      const { engine, adapter } = await createAdapter();
       const sizeY = 2; // 8 visible rows
       const visible = visiblePlaylistRows(sizeY);
       const trackCount = Stations.stations.length;
