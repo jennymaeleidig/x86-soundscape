@@ -64,7 +64,7 @@ describe('WinampComponent', () => {
     expect(mount.style.minHeight).toBe('');
   });
 
-  it('handles a rejected WinampService.renderWinamp promise without throwing', async () => {
+  it('swallows a rejected renderWinamp promise in ngAfterViewInit', async () => {
     renderWinamp.mockRejectedValueOnce(new Error('unsupported browser'));
 
     expect(() => fixture.detectChanges()).not.toThrow();
