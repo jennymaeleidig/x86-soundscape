@@ -140,16 +140,33 @@ const stationLink = (station: Station) => `/station/${station.slug}`;
 
 describe('Station link resolution helpers', () => {
   it('resolves a Station from the pathname independently of query and hash', () => {
-    expect(stationFromPath(stationLink(second), Stations.stations)).toBe(second);
-    expect(stationFromPath('/station/not-a-station', Stations.stations)).toBeUndefined();
-    expect(stationFromPath(`/station/${second.slug}/`, Stations.stations)).toBeUndefined();
-    expect(stationFromPath('/somewhere-else', Stations.stations)).toBeUndefined();
+    expect(stationFromPath(stationLink(second), Stations.stations)).toBe(
+      second,
+    );
+    expect(
+      stationFromPath('/station/not-a-station', Stations.stations),
+    ).toBeUndefined();
+    expect(
+      stationFromPath(`/station/${second.slug}/`, Stations.stations),
+    ).toBeUndefined();
+    expect(
+      stationFromPath('/somewhere-else', Stations.stations),
+    ).toBeUndefined();
   });
 
   it('resolves a Station from the station query parameter only when it is known', () => {
-    expect(stationFromQuery(`?station=${second.slug}`, Stations.stations)).toBe(second);
-    expect(stationFromQuery('?preset=compact&station=' + third.slug, Stations.stations)).toBe(third);
-    expect(stationFromQuery('?station=not-a-station', Stations.stations)).toBeUndefined();
+    expect(stationFromQuery(`?station=${second.slug}`, Stations.stations)).toBe(
+      second,
+    );
+    expect(
+      stationFromQuery(
+        '?preset=compact&station=' + third.slug,
+        Stations.stations,
+      ),
+    ).toBe(third);
+    expect(
+      stationFromQuery('?station=not-a-station', Stations.stations),
+    ).toBeUndefined();
     expect(stationFromQuery('', Stations.stations)).toBeUndefined();
   });
 
@@ -162,10 +179,18 @@ describe('Station link resolution helpers', () => {
       ),
     ).toBe(first);
     expect(
-      resolveStationLink('/somewhere-else', `?station=${second.slug}`, Stations.stations),
+      resolveStationLink(
+        '/somewhere-else',
+        `?station=${second.slug}`,
+        Stations.stations,
+      ),
     ).toBe(second);
     expect(
-      resolveStationLink('/somewhere-else', '?station=not-a-station', Stations.stations),
+      resolveStationLink(
+        '/somewhere-else',
+        '?station=not-a-station',
+        Stations.stations,
+      ),
     ).toBeUndefined();
   });
 });
@@ -187,7 +212,9 @@ describe('Station link wiring', () => {
 
   it('cold-loads a Station link with query and hash, selecting it without rewriting the URL', () => {
     const engine = new DrivenEngine();
-    const url = new RecordingUrl(`${stationLink(second)}?preset=compact&autoplay=1#top`);
+    const url = new RecordingUrl(
+      `${stationLink(second)}?preset=compact&autoplay=1#top`,
+    );
 
     wireStationLink(engine, url, Stations.stations);
 
@@ -219,7 +246,9 @@ describe('Station link wiring', () => {
 
   it('prefers a valid path slug over a valid ?station query without rewriting', () => {
     const engine = new DrivenEngine();
-    const url = new RecordingUrl(`${stationLink(first)}?station=${second.slug}&preset=split`);
+    const url = new RecordingUrl(
+      `${stationLink(first)}?station=${second.slug}&preset=split`,
+    );
 
     wireStationLink(engine, url, Stations.stations);
 
@@ -232,7 +261,9 @@ describe('Station link wiring', () => {
 
   it('uses a valid ?station query when the path does not name a valid Station', () => {
     const engine = new DrivenEngine();
-    const url = new RecordingUrl(`/station/not-a-station?station=${second.slug}&preset=compact`);
+    const url = new RecordingUrl(
+      `/station/not-a-station?station=${second.slug}&preset=compact`,
+    );
 
     wireStationLink(engine, url, Stations.stations);
 
@@ -245,7 +276,9 @@ describe('Station link wiring', () => {
 
   it('does not resolve an unknown ?station query and canonicalises only the pathname', () => {
     const engine = new DrivenEngine();
-    const url = new RecordingUrl('/somewhere-else?station=not-a-station&preset=compact#top');
+    const url = new RecordingUrl(
+      '/somewhere-else?station=not-a-station&preset=compact#top',
+    );
 
     wireStationLink(engine, url, Stations.stations);
 
@@ -283,21 +316,42 @@ describe('Station link wiring', () => {
   });
 
   it.each([
-    ['unknown slug with query and hash', '/station/not-a-station?preset=compact#top', '/?preset=compact#top', '?preset=compact', '#top'],
-    ['off-route with query and hash', '/elsewhere?preset=split#top', '/?preset=split#top', '?preset=split', '#top'],
-    ['unknown ?station on the root', '/?station=not-a-station&preset=compact', undefined, '?station=not-a-station&preset=compact', ''],
-  ])('canonicalizes %s by changing only the pathname', (_label, path, write, search, hash) => {
-    const engine = new DrivenEngine();
-    const url = new RecordingUrl(path);
+    [
+      'unknown slug with query and hash',
+      '/station/not-a-station?preset=compact#top',
+      '/?preset=compact#top',
+      '?preset=compact',
+      '#top',
+    ],
+    [
+      'off-route with query and hash',
+      '/elsewhere?preset=split#top',
+      '/?preset=split#top',
+      '?preset=split',
+      '#top',
+    ],
+    [
+      'unknown ?station on the root',
+      '/?station=not-a-station&preset=compact',
+      undefined,
+      '?station=not-a-station&preset=compact',
+      '',
+    ],
+  ])(
+    'canonicalizes %s by changing only the pathname',
+    (_label, path, write, search, hash) => {
+      const engine = new DrivenEngine();
+      const url = new RecordingUrl(path);
 
-    wireStationLink(engine, url, Stations.stations);
+      wireStationLink(engine, url, Stations.stations);
 
-    expect(engine.selectedStation()).toBeUndefined();
-    expect(url.pathname()).toBe('/');
-    expect(url.search()).toBe(search);
-    expect(url.hash()).toBe(hash);
-    expect(url.writes).toEqual(write === undefined ? [] : [write]);
-  });
+      expect(engine.selectedStation()).toBeUndefined();
+      expect(url.pathname()).toBe('/');
+      expect(url.search()).toBe(search);
+      expect(url.hash()).toBe(hash);
+      expect(url.writes).toEqual(write === undefined ? [] : [write]);
+    },
+  );
 
   it('writes the Station link with replaceState when a row is selected, and root when cleared, preserving query and hash', () => {
     const engine = new DrivenEngine();
@@ -332,7 +386,9 @@ describe('Station link wiring', () => {
 
     engine.clickStation(third);
 
-    expect(url.writes).toEqual([`${stationLink(third)}?station=${second.slug}&preset=compact`]);
+    expect(url.writes).toEqual([
+      `${stationLink(third)}?station=${second.slug}&preset=compact`,
+    ]);
     expect(url.pathname()).toBe(stationLink(third));
     expect(url.search()).toBe(`?station=${second.slug}&preset=compact`);
   });

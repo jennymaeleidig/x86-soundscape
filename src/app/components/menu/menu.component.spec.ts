@@ -459,7 +459,9 @@ describe('MenuComponent ARIA roles and keyboard navigation', () => {
   const host = (): HTMLElement => fixture.nativeElement as HTMLElement;
 
   const topTriggers = (): HTMLButtonElement[] =>
-    Array.from(host().querySelectorAll<HTMLButtonElement>('[data-top-trigger]'));
+    Array.from(
+      host().querySelectorAll<HTMLButtonElement>('[data-top-trigger]'),
+    );
 
   const pressKey = (el: HTMLElement, key: string) => {
     el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
@@ -594,7 +596,9 @@ describe('MenuComponent ARIA roles and keyboard navigation', () => {
   it('supports roving tabindex, ArrowLeft/ArrowRight, and Home/End across top-level triggers', () => {
     const triggers = topTriggers();
     expect(triggers[0].getAttribute('tabindex')).toBe('0');
-    expect(triggers.slice(1).every((t) => t.getAttribute('tabindex') === '-1')).toBe(true);
+    expect(
+      triggers.slice(1).every((t) => t.getAttribute('tabindex') === '-1'),
+    ).toBe(true);
 
     triggers[0].focus();
     pressKey(triggers[0], 'ArrowRight');
@@ -619,7 +623,9 @@ describe('MenuComponent ARIA roles and keyboard navigation', () => {
   it('opens submenus with Enter, Space, and ArrowDown, navigates with ArrowUp/ArrowDown, and dismisses with Escape returning focus', () => {
     const triggers = topTriggers();
     const editTrigger = triggers[2];
-    const editMenu = host().querySelector<HTMLElement>('[data-submenu="edit"]')!;
+    const editMenu = host().querySelector<HTMLElement>(
+      '[data-submenu="edit"]',
+    )!;
     const editItems = Array.from(
       editMenu.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]'),
     );

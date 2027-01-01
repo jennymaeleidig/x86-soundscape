@@ -11,9 +11,7 @@ function station(
     metaData: { artist: 'Artist', title: 'Title' },
     url: overrides.url ?? 'https://ice.example/stream',
     duration: 5999,
-    ...(overrides.metadataKind
-      ? { metadataKind: overrides.metadataKind }
-      : {}),
+    ...(overrides.metadataKind ? { metadataKind: overrides.metadataKind } : {}),
   };
 }
 

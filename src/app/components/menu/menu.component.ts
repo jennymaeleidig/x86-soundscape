@@ -153,13 +153,9 @@ export class MenuComponent {
 
   onMenubarFocusOut(event: FocusEvent) {
     const related = event.relatedTarget;
-    const menubar = this.elementRef.nativeElement.querySelector(
-      '[role="menubar"]',
-    );
-    if (
-      menubar &&
-      (!(related instanceof Node) || !menubar.contains(related))
-    ) {
+    const menubar =
+      this.elementRef.nativeElement.querySelector('[role="menubar"]');
+    if (menubar && (!(related instanceof Node) || !menubar.contains(related))) {
       this._openMenu.set(null);
     }
   }
@@ -238,7 +234,9 @@ export class MenuComponent {
     menu: SubmenuId,
   ) {
     const items = this.getSubmenuItems(menu);
-    const currentIndex = items.findIndex((item) => item === event.currentTarget);
+    const currentIndex = items.findIndex(
+      (item) => item === event.currentTarget,
+    );
 
     switch (event.key) {
       case 'ArrowDown': {
@@ -336,9 +334,10 @@ export class MenuComponent {
   }
 
   private focusTopTrigger(index: number) {
-    const triggers = this.elementRef.nativeElement.querySelectorAll<HTMLElement>(
-      '[data-top-trigger]',
-    );
+    const triggers =
+      this.elementRef.nativeElement.querySelectorAll<HTMLElement>(
+        '[data-top-trigger]',
+      );
     triggers[index]?.focus();
   }
 

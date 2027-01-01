@@ -20,6 +20,7 @@ Read `CODING_STANDARDS.md` before writing or reviewing code.
 
 Run the same checks as `.github/workflows/ci.yml` before pushing:
 
+- `npm run pretty:check` — verify formatting without modifying files (`npm run pretty` to auto-format)
 - `npm run lint`
 - `npm run check:docs`
 - `npm run test:coverage`
