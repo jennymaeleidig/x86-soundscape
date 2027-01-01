@@ -23,4 +23,5 @@ Run the same checks as `.github/workflows/ci.yml` before pushing:
 - `npm run lint`
 - `npm run check:docs`
 - `npm test`
-- `npm run build` (also runs `postbuild` to copy and verify `404.html`)
+- `npm run build -- --stats-json` (also runs `postbuild` to copy and verify `404.html`)
+- `npm run check:bundle`
