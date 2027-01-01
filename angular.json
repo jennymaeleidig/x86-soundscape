@@ -40,6 +40,9 @@
             ],
             "styles": ["src/styles.css"],
             "scripts": [],
+            "security": {
+              "autoCsp": true
+            },
             "allowedCommonJsDependencies": ["jszip"]
           },
           "configurations": {
