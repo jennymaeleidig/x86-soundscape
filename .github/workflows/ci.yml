@@ -36,4 +36,7 @@ jobs:
         run: npm test
 
       - name: Build
-        run: npm run build
+        run: npm run build -- --stats-json
+
+      - name: Check bundle
+        run: npm run check:bundle
