@@ -1,7 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { BehaviorSubject } from 'rxjs';
-import Webamp from 'webamp';
 
 import { WinampComponent } from './winamp.component';
 import { WinampService } from '../../services/winamp/winamp.service';
@@ -14,7 +13,7 @@ describe('WinampComponent', () => {
 
   beforeEach(() => {
     groupSize$ = new BehaviorSubject<GroupSize | null>(null);
-    renderWinamp = vi.fn();
+    renderWinamp = vi.fn().mockResolvedValue(undefined);
 
     TestBed.configureTestingModule({
       imports: [WinampComponent],
@@ -36,8 +35,6 @@ describe('WinampComponent', () => {
   });
 
   it('passes the #winamp native element to WinampService.renderWinamp in ngAfterViewInit', () => {
-    vi.spyOn(Webamp, 'browserIsSupported').mockReturnValue(true);
-
     fixture.detectChanges();
 
     const mount = fixture.debugElement.query(By.css('div'))
@@ -47,8 +44,6 @@ describe('WinampComponent', () => {
   });
 
   it('binds min-width and min-height from groupSize$ emissions', () => {
-    vi.spyOn(Webamp, 'browserIsSupported').mockReturnValue(true);
-
     fixture.detectChanges();
     const mount = fixture.debugElement.query(By.css('div'))
       .nativeElement as HTMLElement;
@@ -69,17 +64,14 @@ describe('WinampComponent', () => {
     expect(mount.style.minHeight).toBe('');
   });
 
-  it('alerts and throws in ngOnInit when Webamp does not support the browser', () => {
-    vi.spyOn(Webamp, 'browserIsSupported').mockReturnValue(false);
-    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+  it('catches renderWinamp rejections in ngAfterViewInit without throwing', async () => {
+    renderWinamp.mockRejectedValueOnce(
+      new Error("What's the point of anything?"),
+    );
 
-    expect(() => fixture.detectChanges()).toThrow(
-      "What's the point of anything?",
-    );
-    expect(alertSpy).toHaveBeenCalledTimes(1);
-    expect(alertSpy).toHaveBeenCalledWith(
-      'Oh no! Webamp does not work in this browser!',
-    );
-    expect(renderWinamp).not.toHaveBeenCalled();
+    expect(() => fixture.detectChanges()).not.toThrow();
+    await Promise.resolve();
+
+    expect(renderWinamp).toHaveBeenCalledTimes(1);
   });
 });
