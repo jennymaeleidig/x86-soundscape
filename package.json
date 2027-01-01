@@ -12,6 +12,7 @@
     "test:coverage": "ng test --coverage",
     "lint": "eslint .",
     "check:docs": "node scripts/check-docs.mjs",
+    "check:bundle": "node scripts/check-bundle.mjs",
     "pretty": "prettier --write \"./**/*.{js,jsx,mjs,cjs,ts,tsx,json}\""
   },
   "private": true,
@@ -28,6 +29,7 @@
     "@sakun/system.css": "^0.1.11",
     "@tailwindcss/postcss": "^4.3.0",
     "icecast-metadata-stats": "^0.1.12",
+    "jszip": "^3.10.2",
     "ngx-drag-to-select": "^5.0.1",
     "postcss": "^8.5.33",
     "rxjs": "~7.8.2",
