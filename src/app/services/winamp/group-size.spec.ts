@@ -67,6 +67,24 @@ describe('groupSize', () => {
         true,
       ),
     ).toEqual({ width: 550, height: 232 });
+
+    expect(
+      groupSize(
+        {
+          main: box(0, 0, 2, 3, { shade: true, canDouble: true }),
+        },
+        true,
+      ),
+    ).toEqual({ width: (275 + 2 * 25) * 2, height: 14 * 2 });
+
+    expect(
+      groupSize(
+        {
+          main: box(0, 0, 2, 3, { shade: true, canDouble: false }),
+        },
+        true,
+      ),
+    ).toEqual({ width: 275 + 2 * 25, height: 14 });
   });
 
   it('ignores closed windows and is null when nothing is open', () => {
@@ -108,21 +126,43 @@ describe('groupSize$', () => {
   it('coalesces a burst of store notifications to one read and dedupes by value', async () => {
     const source = new DrivenWindows();
     source.boxes = { main: box(0, 0, 0, 0) };
+    const windowsSpy = vi.spyOn(source, 'windows');
 
     const seen: (GroupSize | null)[] = [];
     const subscription = groupSize$(source).subscribe((size) =>
       seen.push(size),
     );
     await flush();
+    expect(windowsSpy).toHaveBeenCalledTimes(1);
 
-    // Three notifications, no layout change: the engine's marquee step alone
-    // fires this often, so nothing may be republished.
+    // Three notifications mutating boxes in one synchronous burst: intermediate
+    // sizes are never read or published, only the final state after one read.
+    source.boxes = { main: box(0, 0, 2, 2) };
+    source.notify();
+    source.boxes = { main: box(0, 0, 0, 4) };
+    source.notify();
+    source.boxes = { main: box(0, 0, 1, 1) };
+    source.notify();
+    await flush();
+
+    expect(windowsSpy).toHaveBeenCalledTimes(2);
+    expect(seen).toEqual([
+      { width: 275, height: 116 },
+      { width: 300, height: 145 },
+    ]);
+
+    // Three notifications with no layout change: one coalesced read, nothing
+    // republished.
     source.notify();
     source.notify();
     source.notify();
     await flush();
 
-    expect(seen).toEqual([{ width: 275, height: 116 }]);
+    expect(windowsSpy).toHaveBeenCalledTimes(3);
+    expect(seen).toEqual([
+      { width: 275, height: 116 },
+      { width: 300, height: 145 },
+    ]);
     subscription.unsubscribe();
   });
 
@@ -155,16 +195,48 @@ describe('groupSize$', () => {
     const first: (GroupSize | null)[] = [];
     const a = size$.subscribe((size) => first.push(size));
     await flush();
+    expect(first).toEqual([{ width: 275, height: 116 }]);
     expect(source.subscribers).toBe(1);
 
     const second: (GroupSize | null)[] = [];
     const b = size$.subscribe((size) => second.push(size));
     await flush();
+    expect(first).toEqual([{ width: 275, height: 116 }]);
     expect(second).toEqual([{ width: 275, height: 116 }]);
     expect(source.subscribers).toBe(1);
 
     a.unsubscribe();
     b.unsubscribe();
     expect(source.subscribers).toBe(0);
+  });
+
+  it('publishes null transitions when all windows close, dedupes repeated nulls, and recovers on reopen', async () => {
+    const source = new DrivenWindows();
+    source.boxes = { main: box(0, 0, 0, 0) };
+
+    const seen: (GroupSize | null)[] = [];
+    const subscription = groupSize$(source).subscribe((size) =>
+      seen.push(size),
+    );
+    await flush();
+
+    source.boxes = { main: box(0, 0, 0, 0, { open: false }) };
+    source.notify();
+    await flush();
+
+    source.boxes = {};
+    source.notify();
+    await flush();
+
+    source.boxes = { main: box(0, 0, 0, 0) };
+    source.notify();
+    await flush();
+
+    expect(seen).toEqual([
+      { width: 275, height: 116 },
+      null,
+      { width: 275, height: 116 },
+    ]);
+    subscription.unsubscribe();
   });
 });

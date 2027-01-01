@@ -1,9 +1,8 @@
 import { Component, ChangeDetectionStrategy } from '@angular/core';
 
 /**
- * About's text, owned here rather than in a data file. The Window renders this
- * component into its pane; the Menu's Pop-up reads the same field, in its own
- * shape.
+ * About's text, owned here rather than in a data file. Both the Window pane
+ * and the Menu's Pop-up mount this component directly to render it.
  */
 @Component({
   selector: 'app-about',

@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 
-import { AmbienceService } from './ambience';
+import { AmbienceService, levelPercent } from './ambience';
 import { FakeAudio, settle } from '../../../testing/fake-audio';
 
 describe('AmbienceService', () => {
@@ -14,6 +14,7 @@ describe('AmbienceService', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     FakeAudio.restore();
   });
 
@@ -129,21 +130,23 @@ describe('AmbienceService', () => {
     service.shuffle();
     const held = service.state().sound;
     expect(held).not.toBeNull();
-    FakeAudio.last.currentTime = 42;
+    const first = FakeAudio.last;
+    first.currentTime = 42;
 
     service.stop();
+    expect(first.pause).toHaveBeenCalledTimes(1);
+    expect(first.currentTime).toBe(0);
     expect(service.state()).toMatchObject({ sound: held, playing: false });
 
     service.play();
     expect(service.state()).toMatchObject({ sound: held, playing: true });
     const resumed = FakeAudio.last;
+    expect(resumed).not.toBe(first);
     expect(resumed.src).toBe(held?.path);
     expect(resumed.currentTime).toBe(0);
 
     service.shuffle();
     expect(service.state().sound).not.toBe(held);
-
-    vi.restoreAllMocks();
   });
 
   it('8. a refused play is an ordinary state on both play paths, and no rejection escapes', async () => {
@@ -211,5 +214,111 @@ describe('AmbienceService', () => {
     });
     expect(() => service.setMuted('yes' as never)).toThrow(/boolean/);
     expect(() => service.setVolume(Number.NaN)).toThrow(/finite number/);
+  });
+
+  it('12. enables looping on audio elements created by play() and shuffle()', () => {
+    service.play();
+    expect(FakeAudio.last.loop).toBe(true);
+
+    service.shuffle();
+    expect(FakeAudio.last.loop).toBe(true);
+  });
+
+  it('13. element.onerror releases the active element and stops playback while holding the Sound', () => {
+    service.shuffle();
+    const held = service.state().sound;
+    const active = FakeAudio.last;
+    active.currentTime = 17;
+
+    active.onerror?.();
+
+    expect(active.pause).toHaveBeenCalledTimes(1);
+    expect(active.currentTime).toBe(0);
+    expect(service.state()).toMatchObject({ sound: held, playing: false });
+
+    // A subsequent stop() is a no-op because the element was already released.
+    service.stop();
+    expect(active.pause).toHaveBeenCalledTimes(1);
+  });
+
+  it('14. element.onerror on a stale element is ignored after a newer element starts', () => {
+    service.shuffle();
+    const stale = FakeAudio.last;
+
+    service.shuffle();
+    const active = FakeAudio.last;
+    const held = service.state().sound;
+
+    stale.onerror?.();
+
+    expect(service.state()).toMatchObject({ sound: held, playing: true });
+    expect(active.pause).not.toHaveBeenCalled();
+  });
+
+  it('15. a stale play() rejection does not stop playback after a newer element starts', async () => {
+    FakeAudio.refusePlay = true;
+    service.shuffle();
+
+    FakeAudio.refusePlay = false;
+    service.shuffle();
+    const active = FakeAudio.last;
+    const held = service.state().sound;
+
+    await settle();
+
+    expect(service.state()).toMatchObject({ sound: held, playing: true });
+    expect(FakeAudio.last).toBe(active);
+  });
+
+  it('16. toggle() starts a random Sound from idle and unmutes without rebuilding FakeAudio when muted-playing', () => {
+    expect(service.state()).toMatchObject({
+      sound: null,
+      muted: false,
+      playing: false,
+    });
+
+    // From idle (sound: null)
+    service.toggle();
+    const first = FakeAudio.last;
+    const held = service.state().sound;
+    expect(held).not.toBeNull();
+    expect(service.state()).toMatchObject({
+      sound: held,
+      muted: false,
+      playing: true,
+    });
+    expect(FakeAudio.built).toHaveLength(1);
+
+    // Mute while playing, then toggle back to audible without constructing a new element
+    service.toggle();
+    expect(service.state()).toMatchObject({
+      sound: held,
+      muted: true,
+      playing: true,
+    });
+    expect(first.volume).toBe(0);
+
+    const builtBeforeUnmute = FakeAudio.built.length;
+    service.toggle();
+    expect(service.state()).toMatchObject({
+      sound: held,
+      muted: false,
+      playing: true,
+    });
+    expect(FakeAudio.built).toHaveLength(builtBeforeUnmute);
+    expect(FakeAudio.last).toBe(first);
+    expect(first.volume).toBe(0.5);
+  });
+});
+
+describe('levelPercent', () => {
+  it('converts floor, midpoint, ceiling, and fractional levels to rounded percentages', () => {
+    expect(levelPercent(0)).toBe(0);
+    expect(levelPercent(0.1)).toBe(10);
+    expect(levelPercent(0.5)).toBe(50);
+    expect(levelPercent(1.0)).toBe(100);
+    expect(levelPercent(0.29)).toBe(29);
+    expect(levelPercent(0.554)).toBe(55);
+    expect(levelPercent(0.555)).toBe(56);
   });
 });

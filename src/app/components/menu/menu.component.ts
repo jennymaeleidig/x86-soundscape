@@ -1,10 +1,14 @@
 import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
+  ElementRef,
+  HostListener,
   Pipe,
   PipeTransform,
   computed,
   inject,
-  ChangeDetectionStrategy,
+  signal,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { PopUpService } from '../../services/pop-up/pop-up.service';
@@ -23,6 +27,17 @@ import {
   soundCredit,
   soundName,
 } from '../../services/wording/wording';
+
+export type SubmenuId = 'edit' | 'view' | 'contact' | 'ambience';
+
+const TOP_LEVEL_MENUS: readonly (SubmenuId | null)[] = [
+  null,
+  null,
+  'edit',
+  'view',
+  'contact',
+  'ambience',
+];
 
 @Pipe({ name: 'decodeHtmlString', standalone: true })
 export class DecodeHtmlString implements PipeTransform {
@@ -45,9 +60,19 @@ export class MenuComponent {
     private popUpService: PopUpService,
     private winampService: WinampService,
     private ambienceService: AmbienceService,
+    private elementRef: ElementRef<HTMLElement>,
+    private cdr: ChangeDetectorRef,
   ) {}
 
   private readonly nowPlayingService = inject(NowPlayingService);
+
+  /** Currently expanded top-level submenu, or `null` when all are closed. */
+  private readonly _openMenu = signal<SubmenuId | null>(null);
+  readonly openMenu = this._openMenu.asReadonly();
+
+  /** Roving tabindex index for the six top-level menubar triggers. */
+  private readonly _activeTopIndex = signal(0);
+  readonly activeTopIndex = this._activeTopIndex.asReadonly();
 
   /** The published Now Playing reading; `undefined` means nothing is tuned. */
   private readonly nowPlaying = toSignal(this.nowPlayingService.nowPlaying$, {
@@ -97,11 +122,235 @@ export class MenuComponent {
   readonly reading = computed(() => nowPlayingLine(this.nowPlaying()));
 
   openAbout() {
+    this._openMenu.set(null);
     this.popUpService.open(FeatureId.About);
   }
 
   openAnnouncements() {
+    this._openMenu.set(null);
     this.popUpService.open(FeatureId.Announcements);
+  }
+
+  setActiveTopIndex(index: number) {
+    this._activeTopIndex.set(index);
+  }
+
+  toggleSubmenu(menu: SubmenuId, index: number) {
+    this._activeTopIndex.set(index);
+    this._openMenu.update((current) => (current === menu ? null : menu));
+  }
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent) {
+    const target = event.target;
+    if (
+      target instanceof Node &&
+      !this.elementRef.nativeElement.contains(target)
+    ) {
+      this._openMenu.set(null);
+    }
+  }
+
+  onMenubarFocusOut(event: FocusEvent) {
+    const related = event.relatedTarget;
+    const menubar =
+      this.elementRef.nativeElement.querySelector('[role="menubar"]');
+    if (menubar && (!(related instanceof Node) || !menubar.contains(related))) {
+      this._openMenu.set(null);
+    }
+  }
+
+  onTopLevelKeydown(
+    event: KeyboardEvent,
+    index: number,
+    menu: SubmenuId | null,
+  ) {
+    const wasOpen = this._openMenu() !== null;
+
+    switch (event.key) {
+      case 'ArrowRight': {
+        event.preventDefault();
+        const nextIndex = (index + 1) % TOP_LEVEL_MENUS.length;
+        this.moveTopLevel(nextIndex, wasOpen);
+        break;
+      }
+      case 'ArrowLeft': {
+        event.preventDefault();
+        const prevIndex =
+          (index - 1 + TOP_LEVEL_MENUS.length) % TOP_LEVEL_MENUS.length;
+        this.moveTopLevel(prevIndex, wasOpen);
+        break;
+      }
+      case 'Home': {
+        event.preventDefault();
+        this.moveTopLevel(0, wasOpen);
+        break;
+      }
+      case 'End': {
+        event.preventDefault();
+        this.moveTopLevel(TOP_LEVEL_MENUS.length - 1, wasOpen);
+        break;
+      }
+      case 'ArrowDown': {
+        if (menu) {
+          event.preventDefault();
+          this.openAndFocusSubmenu(menu, index, 'first');
+        }
+        break;
+      }
+      case 'ArrowUp': {
+        if (menu) {
+          event.preventDefault();
+          this.openAndFocusSubmenu(menu, index, 'last');
+        }
+        break;
+      }
+      case 'Enter':
+      case ' ': {
+        event.preventDefault();
+        if (menu) {
+          this.openAndFocusSubmenu(menu, index, 'first');
+        } else if (index === 0) {
+          this.openAbout();
+        } else if (index === 1) {
+          this.openAnnouncements();
+        }
+        break;
+      }
+      case 'Escape': {
+        if (wasOpen) {
+          event.preventDefault();
+          this._openMenu.set(null);
+          this.focusTopTrigger(index);
+        }
+        break;
+      }
+    }
+  }
+
+  onSubmenuItemKeydown(
+    event: KeyboardEvent,
+    parentIndex: number,
+    menu: SubmenuId,
+  ) {
+    const items = this.getSubmenuItems(menu);
+    const currentIndex = items.findIndex(
+      (item) => item === event.currentTarget,
+    );
+
+    switch (event.key) {
+      case 'ArrowDown': {
+        event.preventDefault();
+        if (items.length > 0) {
+          const next = (currentIndex + 1) % items.length;
+          items[next].focus();
+        }
+        break;
+      }
+      case 'ArrowUp': {
+        event.preventDefault();
+        if (items.length > 0) {
+          const prev = (currentIndex - 1 + items.length) % items.length;
+          items[prev].focus();
+        }
+        break;
+      }
+      case 'Home': {
+        event.preventDefault();
+        items[0]?.focus();
+        break;
+      }
+      case 'End': {
+        event.preventDefault();
+        items[items.length - 1]?.focus();
+        break;
+      }
+      case 'ArrowRight': {
+        event.preventDefault();
+        const nextTop = (parentIndex + 1) % TOP_LEVEL_MENUS.length;
+        this.moveTopLevel(nextTop, true);
+        break;
+      }
+      case 'ArrowLeft': {
+        event.preventDefault();
+        const prevTop =
+          (parentIndex - 1 + TOP_LEVEL_MENUS.length) % TOP_LEVEL_MENUS.length;
+        this.moveTopLevel(prevTop, true);
+        break;
+      }
+      case 'Escape': {
+        event.preventDefault();
+        this._openMenu.set(null);
+        this.cdr.detectChanges();
+        this.focusTopTrigger(parentIndex);
+        break;
+      }
+      case 'Tab': {
+        this._openMenu.set(null);
+        break;
+      }
+      case 'Enter': {
+        if (event.currentTarget instanceof HTMLButtonElement) {
+          event.preventDefault();
+          event.currentTarget.click();
+        }
+        break;
+      }
+      case ' ': {
+        if (
+          event.currentTarget instanceof HTMLButtonElement ||
+          event.currentTarget instanceof HTMLAnchorElement
+        ) {
+          event.preventDefault();
+          event.currentTarget.click();
+        }
+        break;
+      }
+    }
+  }
+
+  private moveTopLevel(targetIndex: number, openIfSubmenu: boolean) {
+    this._activeTopIndex.set(targetIndex);
+    const nextMenu = TOP_LEVEL_MENUS[targetIndex];
+    if (openIfSubmenu && nextMenu) {
+      this.openAndFocusSubmenu(nextMenu, targetIndex, 'first');
+    } else {
+      this._openMenu.set(null);
+      this.focusTopTrigger(targetIndex);
+    }
+  }
+
+  private openAndFocusSubmenu(
+    menu: SubmenuId,
+    topIndex: number,
+    position: 'first' | 'last',
+  ) {
+    this._activeTopIndex.set(topIndex);
+    this._openMenu.set(menu);
+    this.cdr.detectChanges();
+    const items = this.getSubmenuItems(menu);
+    const target = position === 'first' ? items[0] : items[items.length - 1];
+    target?.focus();
+  }
+
+  private focusTopTrigger(index: number) {
+    const triggers =
+      this.elementRef.nativeElement.querySelectorAll<HTMLElement>(
+        '[data-top-trigger]',
+      );
+    triggers[index]?.focus();
+  }
+
+  private getSubmenuItems(menu: SubmenuId): HTMLElement[] {
+    const list = this.elementRef.nativeElement.querySelector<HTMLElement>(
+      `[data-submenu="${menu}"]`,
+    );
+    if (!list) return [];
+    return Array.from(
+      list.querySelectorAll<HTMLElement>(
+        '[role="menuitem"]:not([aria-disabled="true"])',
+      ),
+    );
   }
 
   play() {

@@ -1,4 +1,7 @@
-import { HttpTestingController } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  type TestRequest,
+} from '@angular/common/http/testing';
 
 /**
  * Test double for the ArchiveService's three-request flow (count → page →
@@ -12,24 +15,40 @@ const METADATA_URL = 'https://archive.org/metadata';
 export const flushCount = (
   httpMock: HttpTestingController,
   numFound: number,
-) => {
+  expected?: { q?: string },
+): TestRequest => {
   const req = httpMock.expectOne(
     (r) => r.url === SEARCH_URL && r.params.get('rows') === '0',
   );
   expect(req.request.method).toBe('GET');
+  expect(req.request.params.get('output')).toBe('json');
+  if (expected?.q !== undefined) {
+    expect(req.request.params.get('q')).toBe(expected.q);
+  }
   req.flush({ response: { numFound } });
+  return req;
 };
 
 /** Flush a page request (rows=20). */
 export const flushPage = (
   httpMock: HttpTestingController,
   docs: { identifier: string; format: string[] }[],
-) => {
+  expected?: { q?: string; page?: number },
+): TestRequest => {
   const req = httpMock.expectOne(
     (r) => r.url === SEARCH_URL && r.params.get('rows') === '20',
   );
   expect(req.request.method).toBe('GET');
+  expect(req.request.params.get('output')).toBe('json');
+  expect(req.request.params.getAll('fl[]')).toEqual(['identifier', 'format']);
+  if (expected?.q !== undefined) {
+    expect(req.request.params.get('q')).toBe(expected.q);
+  }
+  if (expected?.page !== undefined) {
+    expect(req.request.params.get('page')).toBe(String(expected.page));
+  }
   req.flush({ response: { docs } });
+  return req;
 };
 
 /** Flush the metadata request for an identifier. */
