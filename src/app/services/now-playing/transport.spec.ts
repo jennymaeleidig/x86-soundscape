@@ -69,7 +69,7 @@ describe('HttpNowPlayingTransport', () => {
     }
   });
 
-  /** jsdom has no global fetch; the transport reads it off globalThis. */
+  /** Replaces globalThis.fetch with a mock for the current test. afterEach restores originalFetch. */
   const useFetch = (mock: Mock) => {
     (globalThis as { fetch?: unknown }).fetch = mock;
     return mock;

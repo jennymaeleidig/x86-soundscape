@@ -14,11 +14,7 @@ import { EngineTrack } from './tune-gate';
 import { visiblePlaylistRows } from './webamp-adapter';
 import type { EnginePlaybackStatus } from './playback-state';
 
-/**
- * The engine, as far as the wrapper's transport commands reach: the status
- * the guarded verbs read and the verbs they may call. `store.subscribe` and
- * `onTrackDidChange` stand in for the wires the tune gate follows.
- */
+/** Minimal store snapshot of playlist, tracks, display, and windows held by FakeEngine. */
 interface FakeStoreState {
   playlist: {
     trackOrder: number[];

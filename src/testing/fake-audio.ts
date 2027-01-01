@@ -15,7 +15,7 @@ export class FakeAudio {
   static install(): void {
     FakeAudio.built = [];
     FakeAudio.refusePlay = false;
-    // SAFETY: webamp installs itself on the global Audio; the fake swaps it at runtime.
+    // SAFETY: AmbienceService instantiates globalThis.Audio. Save and swap it at runtime.
     const audio = globalThis as unknown as { Audio: unknown };
     FakeAudio.real = audio.Audio;
     audio.Audio = FakeAudio;
