@@ -7,8 +7,6 @@ import {
   playbackState$,
 } from './playback-state';
 
-/** Two microtasks: the coalesced read and the publish both land. */
-
 const FIVE_STATUSES: EnginePlaybackStatus[] = [
   'PLAYING',
   'PAUSED',
