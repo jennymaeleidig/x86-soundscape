@@ -1280,7 +1280,7 @@ describe('AutomationService Surfer integration without a Window', () => {
     cleanupAutomationFixture(desktop);
   });
 
-  it('loads no Surfer video before ready and drives next/auto-surf/interval with no Window open', async () => {
+  it('loads no Surfer video before ready, records auto-surf without background fetches when closed, and fetches on demand for next()', async () => {
     TestBed.inject(AutomationService);
     httpMock = TestBed.inject(HttpTestingController);
 
@@ -1298,10 +1298,15 @@ describe('AutomationService Surfer integration without a Window', () => {
       expect(window.x86.listWindows()).toEqual([]);
 
       vi.advanceTimersByTime(10 * 60_000);
+      await drainMicrotasks();
+      expect(window.x86.surfer.state().channel).toEqual(CHANNELS[0]);
+      expect(window.x86.surfer.state().videoUrl).toBeNull();
+      httpMock.expectNone((r) => r.url === SEARCH_URL);
+
+      // Explicit surfer.next() still advances and fetches on demand when closed.
+      window.x86.surfer.next();
       expect(window.x86.surfer.state().channel).toEqual(CHANNELS[1]);
       expect(window.x86.surfer.state().videoUrl).toBeNull();
-
-      // The auto-surf timer started a real archive fetch without any Window.
       expect(
         httpMock.match((r) => r.url === SEARCH_URL).length,
       ).toBeGreaterThan(0);

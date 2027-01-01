@@ -1,7 +1,16 @@
-import { Injectable, OnDestroy, computed, signal } from '@angular/core';
+import {
+  Injectable,
+  OnDestroy,
+  computed,
+  effect,
+  signal,
+  untracked,
+} from '@angular/core';
 import { type Subscription, retry } from 'rxjs';
 import { ArchiveService, type Video } from '../archive/archive.service';
 import { CHANNELS, type Channel } from '../archive/channels';
+import { FeatureId, externalFeatureId } from '../feature/feature';
+import { WindowService } from '../window/window.service';
 
 // Re-export the archive service's Video shape under the Surfer's domain name.
 export type VideoData = Video;
@@ -72,29 +81,69 @@ export class SurferService implements OnDestroy {
 
   readonly intervalMinutes = computed(() => this.state().intervalMinutes);
 
+  private readonly viewerMounted = signal(false);
+
+  /**
+   * Whether a Surfer viewer is mounted and visible. When no `visualizer` entry
+   * exists in WindowService (e.g. standalone component or service unit tests),
+   * a mounted viewer is treated as active.
+   */
+  readonly isActive = computed(() => {
+    if (!this.viewerMounted()) return false;
+    const visualizer = this.windows
+      .state()
+      .find((window) => window.id === externalFeatureId(FeatureId.Visualizer));
+    return visualizer ? visualizer.visible : true;
+  });
+
   private fetchSubscription: Subscription | undefined;
 
   private autoSurfTimer: ReturnType<typeof setTimeout> | undefined;
 
-  private started = false;
-
-  constructor(private readonly archive: ArchiveService) {}
+  constructor(
+    private readonly archive: ArchiveService,
+    private readonly windows: WindowService,
+  ) {
+    let wasActive = false;
+    effect(() => {
+      const active = this.isActive();
+      if (active === wasActive) return;
+      wasActive = active;
+      untracked(() => {
+        if (active) {
+          this.resumeActivity();
+        } else {
+          this.stopActivity();
+        }
+      });
+    });
+  }
 
   /**
-   * The Surfer Window's init hook: the first Window open starts the lazy
-   * archive fetch; reopening an existing Window only binds to held state.
+   * The Surfer Window's init hook: marks the viewer mounted, starts the lazy
+   * archive fetch if no video is loaded yet, and resumes auto-surf if enabled.
    */
   init() {
-    if (this.started) return;
-    this.started = true;
-    this.startFetch();
+    if (this.viewerMounted()) return;
+    this.viewerMounted.set(true);
+    if (this.isActive()) {
+      this.resumeActivity();
+    }
+  }
+
+  /**
+   * Suspends background polling and cancels any in-flight archive fetch when
+   * the Surfer viewer unmounts, while preserving user preferences and video.
+   */
+  suspend() {
+    this.viewerMounted.set(false);
+    this.stopActivity();
   }
 
   /** Advances the Channel and starts a fresh fetch, resetting auto-surf's countdown. */
   next() {
     const index = CHANNELS.indexOf(this.currentChannel());
     const channel = CHANNELS[(index + 1) % CHANNELS.length];
-    this.started = true;
     this.stateSignal.update((state) => ({ ...state, channel }));
     this.startFetch();
     this.syncAutoSurfTimer();
@@ -121,9 +170,30 @@ export class SurferService implements OnDestroy {
   }
 
   ngOnDestroy() {
+    this.viewerMounted.set(false);
+    this.stopActivity();
+  }
+
+  private resumeActivity() {
+    if (this.stateSignal().autoSurf && this.autoSurfTimer === undefined) {
+      this.scheduleAutoSurf();
+    }
+    if (this.stateSignal().video === null && !this.stateSignal().loading) {
+      this.startFetch();
+    }
+  }
+
+  private stopActivity() {
+    this.cancelFetch();
+    this.clearAutoSurfTimer();
+  }
+
+  private cancelFetch() {
     this.fetchSubscription?.unsubscribe();
     this.fetchSubscription = undefined;
-    this.clearAutoSurfTimer();
+    if (this.stateSignal().loading) {
+      this.stateSignal.update((state) => ({ ...state, loading: false }));
+    }
   }
 
   private startFetch() {
@@ -159,7 +229,7 @@ export class SurferService implements OnDestroy {
   }
 
   private syncAutoSurfTimer() {
-    if (!this.stateSignal().autoSurf) {
+    if (!this.stateSignal().autoSurf || !this.isActive()) {
       this.clearAutoSurfTimer();
       return;
     }
@@ -170,7 +240,7 @@ export class SurferService implements OnDestroy {
     this.clearAutoSurfTimer();
     this.autoSurfTimer = setTimeout(() => {
       this.autoSurfTimer = undefined;
-      if (!this.stateSignal().autoSurf) return;
+      if (!this.stateSignal().autoSurf || !this.isActive()) return;
       this.next();
     }, this.intervalMinutes() * 60_000);
   }
