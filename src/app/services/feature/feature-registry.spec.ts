@@ -150,4 +150,25 @@ describe('FeatureRegistry', () => {
     ambienceState.set({ ...IDLE, muted: true, playing: true, sound: rain });
     expect(appearance().tooltip).toBe('Muted — Rain - someone');
   });
+
+  it('exposes pressed state only on the Ambience toggle and omits it on non-toggle features', () => {
+    expect(ambienceAppearance().pressed).toBe(false);
+
+    ambienceState.set({ ...IDLE, playing: true });
+    expect(ambienceAppearance().pressed).toBe(true);
+
+    ambienceState.set({ ...IDLE, playing: true, muted: true });
+    expect(ambienceAppearance().pressed).toBe(true);
+
+    ambienceState.set(IDLE);
+    expect(ambienceAppearance().pressed).toBe(false);
+
+    const nonToggle = registry().features.filter(
+      (feature) => feature.id !== FeatureId.Ambience,
+    );
+    expect(nonToggle.length).toBe(6);
+    for (const feature of nonToggle) {
+      expect(feature.appearance().pressed).toBeUndefined();
+    }
+  });
 });

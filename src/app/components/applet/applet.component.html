@@ -1,15 +1,22 @@
 <div class="w-fit h-fit grid justify-items-center hover:invert">
   <div cdkDragHandle>
     <button
+      type="button"
       class="cursor-pointer"
+      [attr.aria-label]="feature.title"
+      [attr.aria-pressed]="feature.appearance().pressed ?? null"
       [attr.title]="feature.appearance().tooltip ?? null"
       (dblclick)="activate()"
       (touchend)="activate()"
+      (keydown.enter)="activateFromKeyboard($event)"
+      (keydown.space)="activateFromKeyboard($event)"
       (mousedown)="setMoving()"
       (mouseup)="unsetMoving()"
     >
-      <img [src]="feature.appearance().icon" />
+      <img [src]="feature.appearance().icon" alt="" />
     </button>
   </div>
-  <div class="mt-1 bg-white font-geneva-9">{{ feature.title }}</div>
+  <div class="mt-1 bg-white font-geneva-9" aria-hidden="true">
+    {{ feature.title }}
+  </div>
 </div>
