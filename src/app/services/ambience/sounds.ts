@@ -138,42 +138,42 @@ export const ambienceSounds: Sound[] = [
   },
   // The_Stanley_Parable
   {
-    path: 'assets/audio/sounds/The_Stanley_Parable/Amb_Loop_MonitorRoom_Off.wav',
+    path: 'assets/audio/sounds/The_Stanley_Parable/Amb_Loop_MonitorRoom_Off.mp3',
     name: 'Monitor Room — ambient loop',
     creator: 'The Stanley Parable',
   },
   {
-    path: 'assets/audio/sounds/The_Stanley_Parable/Amb_Loop_MonitorRoom_Off_01.wav',
+    path: 'assets/audio/sounds/The_Stanley_Parable/Amb_Loop_MonitorRoom_Off_01.mp3',
     name: 'Monitor Room, alternate take — ambient loop',
     creator: 'The Stanley Parable',
   },
   {
-    path: 'assets/audio/sounds/The_Stanley_Parable/Amb_Loop_Office_General_02.wav',
+    path: 'assets/audio/sounds/The_Stanley_Parable/Amb_Loop_Office_General_02.mp3',
     name: 'Office, general 02 — ambient loop',
     creator: 'The Stanley Parable',
   },
   {
-    path: 'assets/audio/sounds/The_Stanley_Parable/Amb_Loop_Office_General_05.wav',
+    path: 'assets/audio/sounds/The_Stanley_Parable/Amb_Loop_Office_General_05.mp3',
     name: 'Office, general 05 — ambient loop',
     creator: 'The Stanley Parable',
   },
   {
-    path: 'assets/audio/sounds/The_Stanley_Parable/Ambient_OfficeAlive.wav',
+    path: 'assets/audio/sounds/The_Stanley_Parable/Ambient_OfficeAlive.mp3',
     name: 'Office, alive — ambient loop',
     creator: 'The Stanley Parable',
   },
   {
-    path: 'assets/audio/sounds/The_Stanley_Parable/amb_loop_office_general_01.wav',
+    path: 'assets/audio/sounds/The_Stanley_Parable/amb_loop_office_general_01.mp3',
     name: 'Office, general 01 — ambient loop',
     creator: 'The Stanley Parable',
   },
   {
-    path: 'assets/audio/sounds/The_Stanley_Parable/amb_loop_office_general_03.wav',
+    path: 'assets/audio/sounds/The_Stanley_Parable/amb_loop_office_general_03.mp3',
     name: 'Office, general 03 — ambient loop',
     creator: 'The Stanley Parable',
   },
   {
-    path: 'assets/audio/sounds/The_Stanley_Parable/amb_loop_office_general_04.wav',
+    path: 'assets/audio/sounds/The_Stanley_Parable/amb_loop_office_general_04.mp3',
     name: 'Office, general 04 — ambient loop',
     creator: 'The Stanley Parable',
   },

@@ -29,6 +29,15 @@ function recordingsIn(dir: string, prefix = ''): string[] {
     );
 }
 
+const MIB = 1024 * 1024;
+const MAX_RECORDING_BYTES = 4 * MIB;
+const MAX_LIBRARY_BYTES = 40 * MIB;
+
+/** The sounds directory on disk. */
+function soundsFolder(): string {
+  return path.join(workspaceRoot(), 'src', 'assets', 'audio', 'sounds');
+}
+
 describe('The Ambience sound library', () => {
   it('declares a path, a name and a creator for every Sound', () => {
     for (const sound of ambienceSounds) {
@@ -51,13 +60,7 @@ describe('The Ambience sound library', () => {
   });
 
   it('declares every recording in the sounds folder, and nothing else', () => {
-    const folder = path.join(
-      workspaceRoot(),
-      'src',
-      'assets',
-      'audio',
-      'sounds',
-    );
+    const folder = soundsFolder();
     const prefix = 'assets/audio/sounds/';
     const declared = ambienceSounds.map((sound) => {
       expect(sound.path.startsWith(prefix)).toBe(true);
@@ -65,5 +68,36 @@ describe('The Ambience sound library', () => {
     });
 
     expect(declared.sort()).toEqual(recordingsIn(folder).sort());
+  });
+
+  it('contains no uncompressed WAV files', () => {
+    const folder = soundsFolder();
+    const wavFiles = recordingsIn(folder).filter((file) =>
+      file.toLowerCase().endsWith('.wav'),
+    );
+
+    expect(wavFiles).toEqual([]);
+  });
+
+  it('keeps every recording at or below 4 MiB', () => {
+    const folder = soundsFolder();
+    const oversized = recordingsIn(folder)
+      .map((file) => ({
+        file,
+        bytes: fs.statSync(path.join(folder, file)).size,
+      }))
+      .filter(({ bytes }) => bytes > MAX_RECORDING_BYTES);
+
+    expect(oversized).toEqual([]);
+  });
+
+  it('keeps the total library size at or below 40 MiB', () => {
+    const folder = soundsFolder();
+    const totalBytes = recordingsIn(folder).reduce(
+      (sum, file) => sum + fs.statSync(path.join(folder, file)).size,
+      0,
+    );
+
+    expect(totalBytes).toBeLessThanOrEqual(MAX_LIBRARY_BYTES);
   });
 });
