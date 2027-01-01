@@ -20,9 +20,9 @@ Format:
 
 Deploy:
 
-`ng deploy`
+Deployments are automated via GitHub Actions (`.github/workflows/ci.yml`) on pushes to `main` (or manual `workflow_dispatch`) after lint, docs checks, unit tests, and the production build pass.
 
-Publishes to GitHub Pages at https://x86-soundscape.jenny-page.online/ (custom domain, served at root). `angular-cli-ghpages` writes the CNAME and uses `baseHref: "/"` — do not change it to a repo-subpath like `/x86-soundscape/`, or the site 404s.
+Publishes to GitHub Pages at https://x86-soundscape.jenny-page.online/ (custom domain, served at root, configured with GitHub Actions source and Enforce HTTPS). The production build uses `baseHref: "/"` — do not change it to a repo-subpath like `/x86-soundscape/`, or the site 404s.
 
 ## Documentation
 
