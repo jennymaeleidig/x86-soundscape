@@ -29,7 +29,7 @@ export function nowPlayingLine(track: NowPlaying | undefined): string {
     : track.title;
 }
 
-/** The one predicate the Applet's icon and the Menu's mute item both answer. */
+/** Whether the Ambience sound is currently audible, used to choose the Menu's Mute or Unmute label. */
 function isAudible(state: AmbienceState): boolean {
   return state.playing && !state.muted;
 }

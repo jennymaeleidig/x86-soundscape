@@ -31,6 +31,9 @@ export function coalescedSource<T>(source: CoalescedSource<T>): Observable<T> {
     let scheduled = false;
     const read = () => {
       scheduled = false;
+      if (subscriber.closed) {
+        return;
+      }
       const next = source.read();
       if (!same(current.value, next)) {
         current.next(next);

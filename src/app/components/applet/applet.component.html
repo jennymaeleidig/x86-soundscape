@@ -2,7 +2,7 @@
   <div cdkDragHandle>
     <button
       class="cursor-pointer"
-      [title]="feature.appearance().tooltip ?? null"
+      [attr.title]="feature.appearance().tooltip ?? null"
       (dblclick)="activate()"
       (touchend)="activate()"
       (mousedown)="setMoving()"
