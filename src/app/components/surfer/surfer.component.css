@@ -12,11 +12,6 @@
   padding-inline: 14%;
 }
 
-#video-offline-container {
-  margin-top: 20%;
-  padding-inline: 14%;
-}
-
 /*
  * These wrappers stretch to the Surfer so percentage margins can position
  * their controls, but must not swallow pointer events meant for the marquee.
