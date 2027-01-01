@@ -164,6 +164,16 @@ interface AutomationFixtureOptions {
   spyConsoleError?: boolean;
 }
 
+const activeWindowListeners: {
+  type: string;
+  listener: EventListenerOrEventListenerObject;
+}[] = [];
+
+type WindowListenerHelper = (
+  type: string,
+  listener: EventListenerOrEventListenerObject,
+) => void;
+
 function setupAutomationFixture(options: AutomationFixtureOptions = {}) {
   window.history.replaceState(null, '', '/');
   const desktop = document.createElement('div');
@@ -178,6 +188,10 @@ function setupAutomationFixture(options: AutomationFixtureOptions = {}) {
     options.surfer === null ? null : (options.surfer ?? surferMock());
   const weather =
     options.weather === null ? null : (options.weather ?? weatherMock());
+  const onWindow: WindowListenerHelper = (type, listener) => {
+    window.addEventListener(type, listener);
+    activeWindowListeners.push({ type, listener });
+  };
   if (options.spyConsoleError) {
     vi.spyOn(console, 'error').mockImplementation(() => {});
   }
@@ -209,10 +223,13 @@ function setupAutomationFixture(options: AutomationFixtureOptions = {}) {
     providers.push({ provide: WeatherStarService, useValue: weather });
   }
   TestBed.configureTestingModule({ providers });
-  return { desktop, mount, winamp, ambience, surfer, weather };
+  return { desktop, mount, winamp, ambience, surfer, weather, onWindow };
 }
 
 function cleanupAutomationFixture(desktop: HTMLDivElement | undefined) {
+  for (const { type, listener } of activeWindowListeners.splice(0)) {
+    window.removeEventListener(type, listener);
+  }
   TestBed.resetTestingModule();
   Reflect.deleteProperty(window, 'x86');
   desktop?.remove();
@@ -287,9 +304,10 @@ describe('AutomationService', () => {
 
 describe('AutomationService window commands and initialisation', () => {
   let desktop: HTMLDivElement;
+  let onWindow: WindowListenerHelper;
 
   beforeEach(() => {
-    desktop = setupAutomationFixture().desktop;
+    ({ desktop, onWindow } = setupAutomationFixture());
   });
 
   afterEach(() => cleanupAutomationFixture(desktop));
@@ -297,7 +315,7 @@ describe('AutomationService window commands and initialisation', () => {
   it('queues mutations before ready, then flushes them in arrival order, ticks, and emits ready once', async () => {
     const ready = vi.fn();
     const tick = vi.fn();
-    window.addEventListener('x86:ready', ready);
+    onWindow('x86:ready', ready);
     TestBed.inject(AutomationService);
     const appRef = TestBed.inject(ApplicationRef);
     const realTick = appRef.tick.bind(appRef);
@@ -328,7 +346,6 @@ describe('AutomationService window commands and initialisation', () => {
 
     appRef.tick();
     expect(ready).toHaveBeenCalledTimes(1);
-    window.removeEventListener('x86:ready', ready);
   });
 
   it('hides and shows open Windows through the API and x86:command without closing them', async () => {
@@ -388,7 +405,7 @@ describe('AutomationService window commands and initialisation', () => {
 
   it('runs a queued failing mutation through x86:error without throwing out of the listener', async () => {
     const error = vi.fn();
-    window.addEventListener('x86:error', error);
+    onWindow('x86:error', error);
     TestBed.inject(AutomationService);
     const appRef = TestBed.inject(ApplicationRef);
 
@@ -403,7 +420,29 @@ describe('AutomationService window commands and initialisation', () => {
     expect(error.mock.calls[0][0].detail.message).toContain(
       'Unknown Feature "unknown-feature"',
     );
-    window.removeEventListener('x86:error', error);
+  });
+
+  it('cancels queued mutations, ready waiters, and late initialise when destroyed before ready', async () => {
+    const ready = vi.fn();
+    onWindow('x86:ready', ready);
+    const service = TestBed.inject(AutomationService);
+    const appRef = TestBed.inject(ApplicationRef);
+    let resolved = false;
+    void window.x86.whenReady().then(() => {
+      resolved = true;
+    });
+
+    window.x86.open('about');
+    service.ngOnDestroy();
+
+    expect(window.x86).toBeUndefined();
+
+    appRef.tick();
+    await drainMicrotasks();
+
+    expect(ready).not.toHaveBeenCalled();
+    expect(resolved).toBe(false);
+    expect(desktop.childElementCount).toBe(0);
   });
 });
 
@@ -450,12 +489,13 @@ describe('AutomationService Pop-up commands', () => {
 
 describe('AutomationService validation and command bus', () => {
   let desktop: HTMLDivElement;
+  let onWindow: WindowListenerHelper;
   let appRef: ApplicationRef;
 
   beforeEach(() => {
-    desktop = setupAutomationFixture({
+    ({ desktop, onWindow } = setupAutomationFixture({
       spyConsoleError: true,
-    }).desktop;
+    }));
     TestBed.inject(AutomationService);
     appRef = TestBed.inject(ApplicationRef);
   });
@@ -537,7 +577,7 @@ describe('AutomationService validation and command bus', () => {
   it('narrows x86:command arguments at the boundary instead of bypassing validation', async () => {
     await becomeReady();
     const errors: { action: string; message: string }[] = [];
-    window.addEventListener('x86:error', (event) => {
+    onWindow('x86:error', (event) => {
       errors.push((event as CustomEvent).detail);
     });
 
@@ -625,7 +665,7 @@ describe('AutomationService validation and command bus', () => {
   it('reports unknown actions and command failures via x86:error without throwing', async () => {
     await becomeReady();
     const errors: { action: string; message: string }[] = [];
-    window.addEventListener('x86:error', (event) => {
+    onWindow('x86:error', (event) => {
       errors.push((event as CustomEvent).detail);
     });
 
@@ -650,10 +690,83 @@ describe('AutomationService validation and command bus', () => {
     expect(errors[4].message).toContain('action must be a string');
   });
 
+  it('reports non-object x86:command details via x86:error without throwing', async () => {
+    await becomeReady();
+    const errors: { action: string; message: string }[] = [];
+    onWindow('x86:error', (event) => {
+      errors.push((event as CustomEvent).detail);
+    });
+
+    for (const detail of [null, 'open', 42, ['open']]) {
+      expect(() =>
+        window.dispatchEvent(new CustomEvent('x86:command', { detail })),
+      ).not.toThrow();
+    }
+
+    expect(errors).toEqual(
+      Array.from({ length: 4 }, () => ({
+        action: '',
+        message: 'x86:command detail must be an object with action and args',
+      })),
+    );
+  });
+
+  it('rejects extra trailing arguments across direct calls, invoke, and x86:command', async () => {
+    await becomeReady();
+    const errors: { action: string; message: string }[] = [];
+    onWindow('x86:error', (event) => {
+      errors.push((event as CustomEvent).detail);
+    });
+
+    expect(() =>
+      (window.x86.closePopUp as (...args: unknown[]) => void)('extra'),
+    ).toThrow(/closePopUp: expected at most 0 arguments, got 1/);
+    expect(() =>
+      (window.x86.close as (...args: unknown[]) => void)('about', 'extra'),
+    ).toThrow(/close: expected at most 1 argument, got 2/);
+    expect(() =>
+      (window.x86.open as (...args: unknown[]) => void)(
+        'about',
+        { x: 1 },
+        'extra',
+      ),
+    ).toThrow(/open: expected at most 2 arguments, got 3/);
+
+    expect(() => window.x86.invoke('closePopUp', ['extra'])).toThrow(
+      /closePopUp: expected at most 0 arguments, got 1/,
+    );
+    expect(() => window.x86.invoke('close', ['about', 'extra'])).toThrow(
+      /close: expected at most 1 argument, got 2/,
+    );
+    expect(() =>
+      window.x86.invoke('open', ['about', { x: 1 }, 'extra']),
+    ).toThrow(/open: expected at most 2 arguments, got 3/);
+
+    expect(() => command('closePopUp', ['extra'])).not.toThrow();
+    expect(() => command('close', ['about', 'extra'])).not.toThrow();
+    expect(() => command('open', ['about', { x: 1 }, 'extra'])).not.toThrow();
+
+    expect(window.x86.listWindows()).toEqual([]);
+    expect(errors).toEqual([
+      {
+        action: 'closePopUp',
+        message: 'closePopUp: expected at most 0 arguments, got 1',
+      },
+      {
+        action: 'close',
+        message: 'close: expected at most 1 argument, got 2',
+      },
+      {
+        action: 'open',
+        message: 'open: expected at most 2 arguments, got 3',
+      },
+    ]);
+  });
+
   it('supports x86:command read actions without throwing', async () => {
     await becomeReady();
     const errors = vi.fn();
-    window.addEventListener('x86:error', errors);
+    onWindow('x86:error', errors);
 
     expect(() => command('listWindows', [])).not.toThrow();
     expect(() => command('getState', [])).not.toThrow();
@@ -662,7 +775,7 @@ describe('AutomationService validation and command bus', () => {
 
   it('runs queued failures through x86:error and continues with later queued commands', async () => {
     const errors: { action: string; message: string }[] = [];
-    window.addEventListener('x86:error', (event) => {
+    onWindow('x86:error', (event) => {
       errors.push((event as CustomEvent).detail);
     });
 
@@ -689,11 +802,12 @@ describe('AutomationService validation and command bus', () => {
 
 describe('AutomationService radio and Webamp commands', () => {
   let desktop: HTMLDivElement;
+  let onWindow: WindowListenerHelper;
   let appRef: ApplicationRef;
   let winamp: ReturnType<typeof winampMock>;
 
   beforeEach(() => {
-    ({ desktop, winamp } = setupAutomationFixture());
+    ({ desktop, winamp, onWindow } = setupAutomationFixture());
     TestBed.inject(AutomationService);
     appRef = TestBed.inject(ApplicationRef);
   });
@@ -830,7 +944,7 @@ describe('AutomationService radio and Webamp commands', () => {
 
   it('reports queued radio and layout failures through x86:error and continues', async () => {
     const errors: { action: string; message: string }[] = [];
-    window.addEventListener('x86:error', (event) => {
+    onWindow('x86:error', (event) => {
       errors.push((event as CustomEvent).detail);
     });
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -856,7 +970,7 @@ describe('AutomationService radio and Webamp commands', () => {
 
   it('throws synchronously from direct post-ready calls while x86:command reports via x86:error', async () => {
     const errors: { action: string; message: string }[] = [];
-    window.addEventListener('x86:error', (event) => {
+    onWindow('x86:error', (event) => {
       errors.push((event as CustomEvent).detail);
     });
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -888,7 +1002,7 @@ describe('AutomationService radio and Webamp commands', () => {
 
   it('validates Winamp window ids for open and close through direct calls and x86:command', async () => {
     const errors: { action: string; message: string }[] = [];
-    window.addEventListener('x86:error', (event) => {
+    onWindow('x86:error', (event) => {
       errors.push((event as CustomEvent).detail);
     });
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -965,6 +1079,7 @@ describe('AutomationService radio and Webamp commands', () => {
 
 describe('AutomationService Ambience, Surfer, and Weather commands', () => {
   let desktop: HTMLDivElement;
+  let onWindow: WindowListenerHelper;
   let appRef: ApplicationRef;
   let ambience: {
     state: Mock;
@@ -1008,6 +1123,7 @@ describe('AutomationService Ambience, Surfer, and Weather commands', () => {
   beforeEach(() => {
     const fixture = setupAutomationFixture({ provideStationLink: false });
     desktop = fixture.desktop;
+    onWindow = fixture.onWindow;
     ambience = fixture.ambience!;
     surfer = fixture.surfer!;
     weather = fixture.weather!;
@@ -1088,7 +1204,7 @@ describe('AutomationService Ambience, Surfer, and Weather commands', () => {
   it('mirrors namespace paths on x86:command and supports namespace state reads', async () => {
     await becomeReady();
     const errors = vi.fn();
-    window.addEventListener('x86:error', errors);
+    onWindow('x86:error', errors);
     ambience.state.mockReturnValue(ambienceState);
 
     command('ambience.play');
@@ -1164,7 +1280,7 @@ describe('AutomationService Ambience, Surfer, and Weather commands', () => {
 
   it('reports queued namespace failures via x86:error and continues', async () => {
     const errors: { action: string; message: string }[] = [];
-    window.addEventListener('x86:error', (event) => {
+    onWindow('x86:error', (event) => {
       errors.push((event as CustomEvent).detail);
     });
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -1196,7 +1312,7 @@ describe('AutomationService Ambience, Surfer, and Weather commands', () => {
 
   it('throws synchronously for invalid namespace input while x86:command reports via x86:error', async () => {
     const errors: { action: string; message: string }[] = [];
-    window.addEventListener('x86:error', (event) => {
+    onWindow('x86:error', (event) => {
       errors.push((event as CustomEvent).detail);
     });
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -1282,7 +1398,7 @@ describe('AutomationService Surfer integration without a Window', () => {
     cleanupAutomationFixture(desktop);
   });
 
-  it('loads no Surfer video before ready and drives next/auto-surf/interval with no Window open', async () => {
+  it('loads no Surfer video before ready, records auto-surf without background fetches when closed, and fetches on demand for next()', async () => {
     TestBed.inject(AutomationService);
     httpMock = TestBed.inject(HttpTestingController);
 
@@ -1300,10 +1416,15 @@ describe('AutomationService Surfer integration without a Window', () => {
       expect(window.x86.listWindows()).toEqual([]);
 
       vi.advanceTimersByTime(10 * 60_000);
+      await drainMicrotasks();
+      expect(window.x86.surfer.state().channel).toEqual(CHANNELS[0]);
+      expect(window.x86.surfer.state().videoUrl).toBeNull();
+      httpMock.expectNone((r) => r.url === SEARCH_URL);
+
+      // Explicit surfer.next() still advances and fetches on demand when closed.
+      window.x86.surfer.next();
       expect(window.x86.surfer.state().channel).toEqual(CHANNELS[1]);
       expect(window.x86.surfer.state().videoUrl).toBeNull();
-
-      // The auto-surf timer started a real archive fetch without any Window.
       expect(
         httpMock.match((r) => r.url === SEARCH_URL).length,
       ).toBeGreaterThan(0);
@@ -1321,10 +1442,11 @@ describe('AutomationService Surfer integration without a Window', () => {
 describe('AutomationService layout presets', () => {
   let mount: Mock;
   let desktop: HTMLDivElement;
+  let onWindow: WindowListenerHelper;
   let winamp: ReturnType<typeof winampMock>;
 
   beforeEach(() => {
-    ({ mount, desktop, winamp } = setupAutomationFixture({
+    ({ mount, desktop, winamp, onWindow } = setupAutomationFixture({
       desktopRect: desktopRect(),
       spyConsoleError: true,
     }));
@@ -1427,7 +1549,7 @@ describe('AutomationService layout presets', () => {
   it('rejects an unknown preset synchronously and through x86:command reports it via x86:error', async () => {
     await becomeReady();
     const errors: { action: string; message: string }[] = [];
-    window.addEventListener('x86:error', (event) => {
+    onWindow('x86:error', (event) => {
       errors.push((event as CustomEvent).detail);
     });
 
@@ -1461,16 +1583,40 @@ describe('AutomationService layout presets', () => {
     expect(window.x86.listWindows().map((w) => w.id)).toEqual(['weather']);
     expect(winamp.setWinampLayout).toHaveBeenCalledWith('top-left');
   });
+
+  it('rejects applyPreset when desktop bounds are not published yet', async () => {
+    await becomeReady();
+    const errors: { action: string; message: string }[] = [];
+    onWindow('x86:error', (event) => {
+      errors.push((event as CustomEvent).detail);
+    });
+    (
+      TestBed.inject(DesktopBounds) as { element: HTMLDivElement | null }
+    ).element = null;
+
+    expect(() => window.x86.applyPreset('split')).toThrow(
+      /applyPreset: Desktop bounds are not published yet/,
+    );
+    expect(() => command('applyPreset', ['split'])).not.toThrow();
+
+    expect(errors).toEqual([
+      {
+        action: 'applyPreset',
+        message: 'applyPreset: Desktop bounds are not published yet',
+      },
+    ]);
+  });
 });
 
 describe('AutomationService URL bootstrap', () => {
   let desktop: HTMLDivElement;
+  let onWindow: WindowListenerHelper;
   let winamp: ReturnType<typeof winampMock>;
   let selected: Station | undefined;
 
   beforeEach(() => {
     selected = undefined;
-    ({ desktop, winamp } = setupAutomationFixture({
+    ({ desktop, winamp, onWindow } = setupAutomationFixture({
       desktopRect: desktopRect(),
       spyConsoleError: true,
       selectedStation: () => selected,
@@ -1485,7 +1631,7 @@ describe('AutomationService URL bootstrap', () => {
     winamp.setWinampLayout.mockImplementation((layout) => {
       order.push(`layout:${String(layout)}`);
     });
-    window.addEventListener('x86:ready', () => order.push('ready'));
+    onWindow('x86:ready', () => order.push('ready'));
 
     TestBed.inject(AutomationService);
     window.x86.close('announcements');
@@ -1513,10 +1659,10 @@ describe('AutomationService URL bootstrap', () => {
     selected = Stations.stations[2];
     const errors: { action: string; message: string }[] = [];
     const ready = vi.fn();
-    window.addEventListener('x86:error', (event) => {
+    onWindow('x86:error', (event) => {
       errors.push((event as CustomEvent).detail);
     });
-    window.addEventListener('x86:ready', ready);
+    onWindow('x86:ready', ready);
 
     TestBed.inject(AutomationService);
     window.x86.play();
@@ -1554,7 +1700,7 @@ describe('AutomationService URL bootstrap', () => {
       order.push(`tune:${slug}`);
     });
     winamp.play.mockImplementation(() => order.push('play'));
-    window.addEventListener('x86:ready', () => order.push('ready'));
+    onWindow('x86:ready', () => order.push('ready'));
 
     TestBed.inject(AutomationService);
     window.x86.play();
@@ -1609,7 +1755,7 @@ describe('AutomationService URL bootstrap', () => {
     window.history.replaceState(null, '', '/?autoplay=1');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const errors = vi.fn();
-    window.addEventListener('x86:error', errors);
+    onWindow('x86:error', errors);
 
     TestBed.inject(AutomationService);
     window.x86.open('about');
@@ -1994,6 +2140,7 @@ describe('AutomationService applyPreset after a manual Window drag', () => {
 
 describe('AutomationService declarative layouts and capability APIs', () => {
   let desktop: HTMLDivElement;
+  let onWindow: WindowListenerHelper;
   let mount: Mock;
   let winamp: ReturnType<typeof winampMock>;
   let ambience: AmbienceMock;
@@ -2003,7 +2150,7 @@ describe('AutomationService declarative layouts and capability APIs', () => {
       desktopRect: desktopRect(),
       spyConsoleError: true,
     });
-    ({ desktop, mount, winamp } = fixture);
+    ({ desktop, mount, winamp, onWindow } = fixture);
     ambience = fixture.ambience!;
     TestBed.inject(AutomationService);
   });
@@ -2207,7 +2354,7 @@ describe('AutomationService declarative layouts and capability APIs', () => {
   it('validates new actions through both direct calls and x86:command, including invoke', async () => {
     await becomeReady();
     const errors: { action: string; message: string }[] = [];
-    window.addEventListener('x86:error', (event) => {
+    onWindow('x86:error', (event) => {
       errors.push((event as CustomEvent).detail);
     });
     expect(() => window.x86.ambience.setMuted('yes' as never)).toThrow(
@@ -2235,6 +2382,124 @@ describe('AutomationService declarative layouts and capability APIs', () => {
         message: 'ambience.setVolume: volume must be a number',
       },
     ]);
+  });
+
+  it('rejects non-finite ambience.setVolume values before calling AmbienceService', async () => {
+    await becomeReady();
+    const errors: { action: string; message: string }[] = [];
+    onWindow('x86:error', (event) => {
+      errors.push((event as CustomEvent).detail);
+    });
+
+    for (const value of [
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+    ]) {
+      expect(() => window.x86.ambience.setVolume(value)).toThrow(
+        /ambience\.setVolume: volume must be a finite number/,
+      );
+      expect(() => window.x86.invoke('ambience.setVolume', [value])).toThrow(
+        /ambience\.setVolume: volume must be a finite number/,
+      );
+      expect(() => command('ambience.setVolume', [value])).not.toThrow();
+    }
+
+    expect(ambience.setVolume).not.toHaveBeenCalled();
+    expect(errors).toEqual(
+      Array.from({ length: 3 }, () => ({
+        action: 'ambience.setVolume',
+        message: 'ambience.setVolume: volume must be a finite number',
+      })),
+    );
+  });
+
+  it('supports the window action alias, rejects state plus action conflicts, and rejects invalid unlistedWindows', async () => {
+    await becomeReady();
+
+    expect(() =>
+      window.x86.applyLayout({
+        windows: [{ id: 'about', state: 'open', action: 'hide' }],
+      }),
+    ).toThrow(
+      /applyLayout: window "about" must not supply both state and action/,
+    );
+    expect(() =>
+      window.x86.applyLayout({ unlistedWindows: 'bogus' as never }),
+    ).toThrow(/applyLayout: unlistedWindows must be "close" or "keep"/);
+
+    window.x86.applyLayout({
+      windows: [
+        { id: 'about', action: 'open', bounds: { x: 5, y: 6, w: 100, h: 80 } },
+      ],
+    });
+    expect(window.x86.listWindows()).toEqual([
+      {
+        id: 'about',
+        active: true,
+        visible: true,
+        bounds: { x: 5, y: 6, w: 100, h: 80 },
+      },
+    ]);
+
+    window.x86.applyLayout({
+      windows: [{ id: 'about', action: 'hide' }],
+    });
+    expect(window.x86.listWindows()[0]).toMatchObject({
+      id: 'about',
+      active: false,
+      visible: false,
+    });
+
+    window.x86.applyLayout({
+      windows: [{ id: 'about', action: 'show' }],
+    });
+    expect(window.x86.listWindows()[0]).toMatchObject({
+      id: 'about',
+      active: true,
+      visible: true,
+    });
+
+    window.x86.applyLayout({
+      windows: [{ id: 'about', action: 'close' }],
+    });
+    expect(window.x86.listWindows()).toEqual([]);
+  });
+
+  it('supports bare winamp string and position-map shorthands, hiding with bounds, and stopping ambience', async () => {
+    await becomeReady();
+    window.x86.open('about');
+
+    window.x86.applyLayout({
+      windows: [
+        {
+          id: 'about',
+          state: 'hide',
+          bounds: { x: 15, y: 25, w: 200, h: 150 },
+        },
+      ],
+      winamp: 'top-left',
+      ambience: { playing: false },
+    });
+
+    expect(window.x86.listWindows()).toEqual([
+      {
+        id: 'about',
+        active: false,
+        visible: false,
+        bounds: { x: 15, y: 25, w: 200, h: 150 },
+      },
+    ]);
+    expect(winamp.setWinampLayout).toHaveBeenLastCalledWith('top-left');
+    expect(ambience.stop).toHaveBeenCalledOnce();
+    expect(ambience.play).not.toHaveBeenCalled();
+
+    window.x86.applyLayout({ winamp: 'center' });
+    expect(winamp.setWinampLayout).toHaveBeenLastCalledWith('center');
+
+    const positions = { main: { x: 12, y: 34 } };
+    window.x86.applyLayout({ winamp: positions });
+    expect(winamp.setWinampLayout).toHaveBeenLastCalledWith(positions);
   });
 
   it('provides whenReady and a registry-backed invoke', async () => {
