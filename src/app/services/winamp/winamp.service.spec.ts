@@ -52,10 +52,17 @@ interface FakeStoreState {
 class FakeEngine {
   status: EnginePlaybackStatus = 'STOPPED';
   calls: string[] = [];
+  tracksToPlayCalls: unknown[][] = [];
   actions: Record<string, unknown>[] = [];
+  storeUnsubscribes = 0;
+  trackUnsubscribes = 0;
   private trackCallback: ((track: EngineTrack | null) => void) | undefined;
   private listeners = new Set<() => void>();
   private state: FakeStoreState = initialState();
+
+  get activeStoreListeners(): number {
+    return this.listeners.size;
+  }
 
   getPlayerMediaStatus(): EnginePlaybackStatus {
     return this.status;
@@ -63,8 +70,9 @@ class FakeEngine {
   play(): void {
     this.calls.push('play');
   }
-  setTracksToPlay(): void {
+  setTracksToPlay(tracks: unknown[]): void {
     this.calls.push('setTracks');
+    this.tracksToPlayCalls.push(tracks);
   }
   setCurrentTrack(id: number): void {
     this.calls.push('setCurrentTrack');
@@ -128,7 +136,11 @@ class FakeEngine {
     getState: () => this.state,
     subscribe: (cb: () => void) => {
       this.listeners.add(cb);
-      return () => this.listeners.delete(cb);
+      return () => {
+        if (this.listeners.delete(cb)) {
+          this.storeUnsubscribes += 1;
+        }
+      };
     },
     dispatch: (action: {
       type: string;
@@ -198,7 +210,12 @@ class FakeEngine {
   }
   onTrackDidChange(cb: (track: EngineTrack | null) => void): () => void {
     this.trackCallback = cb;
-    return () => undefined;
+    return () => {
+      this.trackUnsubscribes += 1;
+      if (this.trackCallback === cb) {
+        this.trackCallback = undefined;
+      }
+    };
   }
 }
 
@@ -486,6 +503,69 @@ describe('WinampService transport commands', () => {
     engine.emitTrack(target.url);
     expect(engine.selectedUrls()).toEqual([target.url]);
     expect(window.location.pathname).toBe(`/station/${target.slug}`);
+  });
+
+  it('reopenWinamp forwards to the engine reopen verb', () => {
+    service.reopenWinamp();
+    expect(engine.calls).toEqual(['reopen']);
+  });
+
+  it('stop forwards to the engine stop verb', () => {
+    service.stop();
+    expect(engine.calls).toEqual(['stop']);
+  });
+
+  it('Play Radio passes the full Stations catalog to setTracksToPlay when nothing is selected', () => {
+    service.playRadio();
+    expect(engine.calls).toEqual(['reopen', 'setTracks', 'play']);
+    expect(engine.tracksToPlayCalls).toEqual([Stations.stations]);
+  });
+
+  it('publishes groupSize$ from open engine windows and updates when windows change', async () => {
+    const sizes: ({ width: number; height: number } | null)[] = [];
+    const sub = service.groupSize$.subscribe((size) => sizes.push(size));
+
+    expect(sizes.at(-1)).toEqual({ width: 275, height: 116 });
+
+    service.setWindowPositions({
+      main: { x: 0, y: 0 },
+      equalizer: { x: 0, y: 116 },
+      playlist: { x: 0, y: 232 },
+    });
+    await Promise.resolve();
+    expect(sizes.at(-1)).toEqual({ width: 275, height: 348 });
+
+    service.closeWinampWindow('main');
+    service.closeWinampWindow('equalizer');
+    service.closeWinampWindow('playlist');
+    await Promise.resolve();
+    expect(sizes.at(-1)).toBeNull();
+
+    sub.unsubscribe();
+  });
+
+  it('wires the OS widget play, previoustrack and nexttrack handlers through WinampService', () => {
+    engine.emitTrack(Stations.stations[0].url);
+    engine.status = 'PAUSED';
+
+    mediaSession.handlers.get('play')!();
+    mediaSession.handlers.get('previoustrack')!();
+    mediaSession.handlers.get('nexttrack')!();
+
+    expect(engine.calls).toEqual(['play', 'prev', 'next']);
+  });
+
+  it('ngOnDestroy unsubscribes the tune gate and clears all Media Session handlers', () => {
+    const listenersBefore = engine.activeStoreListeners;
+    expect(listenersBefore).toBeGreaterThan(0);
+    expect(mediaSession.handlers.size).toBe(4);
+
+    service.ngOnDestroy();
+
+    expect(engine.trackUnsubscribes).toBe(1);
+    expect(engine.storeUnsubscribes).toBe(1);
+    expect(engine.activeStoreListeners).toBe(listenersBefore - 1);
+    expect(mediaSession.handlers.size).toBe(0);
   });
 });
 
