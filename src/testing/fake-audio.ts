@@ -10,6 +10,7 @@ export class FakeAudio {
   static refusePlay = false;
 
   private static real: unknown;
+  private static installed = false;
 
   /** Puts the fake behind the Audio the module reaches for. */
   static install(): void {
@@ -17,13 +18,21 @@ export class FakeAudio {
     FakeAudio.refusePlay = false;
     // SAFETY: AmbienceService instantiates globalThis.Audio. Save and swap it at runtime.
     const audio = globalThis as unknown as { Audio: unknown };
-    FakeAudio.real = audio.Audio;
+    if (!FakeAudio.installed) {
+      FakeAudio.real = audio.Audio;
+      FakeAudio.installed = true;
+    }
     audio.Audio = FakeAudio;
   }
 
   static restore(): void {
+    if (!FakeAudio.installed) {
+      return;
+    }
     // SAFETY: install recorded the real constructor before replacing it.
     (globalThis as unknown as { Audio: unknown }).Audio = FakeAudio.real;
+    FakeAudio.real = undefined;
+    FakeAudio.installed = false;
   }
 
   /** The element the module built last. */
@@ -37,7 +46,7 @@ export class FakeAudio {
 
   readonly src: string;
   loop = false;
-  volume = 1;
+  private _volume = 1;
   currentTime = 0;
   paused = true;
   playCount = 0;
@@ -45,6 +54,19 @@ export class FakeAudio {
   readonly pause = vi.fn(() => {
     this.paused = true;
   });
+
+  get volume(): number {
+    return this._volume;
+  }
+
+  set volume(value: number) {
+    if (!Number.isFinite(value) || value < 0 || value > 1) {
+      throw new RangeError(
+        `The provided double value (${value}) is outside the [0, 1] range.`,
+      );
+    }
+    this._volume = value;
+  }
 
   constructor(src: string) {
     this.src = src;
@@ -60,6 +82,3 @@ export class FakeAudio {
     return Promise.resolve();
   }
 }
-
-/** Lets a settled play() rejection reach the module's handler. */
-export const settle = () => new Promise((resolve) => setTimeout(resolve, 0));

@@ -1,6 +1,8 @@
 <div
   #frame
   class="window absolute"
+  [attr.data-shape]="shape()"
+  [attr.data-active]="isActive()"
   [class.is-hidden]="!visible()"
   [ngStyle]="frameStyles()"
   [ngClass]="[
@@ -24,6 +26,7 @@
   <div class="separator"></div>
   <div
     class="window-pane text-sm"
+    [attr.data-bleed]="shape() === 'embed'"
     [ngClass]="shape() === 'embed' ? '!p-px' : ''"
   >
     <ng-container *ngComponentOutlet="content()" />
