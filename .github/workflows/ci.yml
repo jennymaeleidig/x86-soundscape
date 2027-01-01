@@ -29,6 +29,9 @@ jobs:
       - name: Check docs
         run: npm run check:docs
 
+      - name: Test scripts
+        run: npm run test:scripts
+
       - name: Test
         run: npm test
 

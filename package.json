@@ -11,6 +11,7 @@
     "test:watch": "ng test --watch",
     "lint": "eslint .",
     "check:docs": "node scripts/check-docs.mjs",
+    "test:scripts": "node --test scripts/*.test.mjs",
     "pretty": "prettier --write \"./**/*.{js,jsx,mjs,cjs,ts,tsx,json}\""
   },
   "private": true,
