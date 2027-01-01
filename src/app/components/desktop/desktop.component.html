@@ -3,7 +3,7 @@
 <div #bounds class="relative w-full h-full overflow-hidden desktop-bounds">
   <app-winamp></app-winamp>
   <!-- Selectable area -->
-  <!-- The selectable area does not play nice w/ the drag library, only ever marks as selected at initial location. -->
+  <!-- Apply persisted drag offsets on the [dtsSelectItem] wrapper and call selectContainer.update() after drag end so drag-to-select tracks moved applets. -->
   <dts-select-container
     class="w-full h-full absolute top-0 left-0 overflow-hidden"
     #container="dts-select-container"

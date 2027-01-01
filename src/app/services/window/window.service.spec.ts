@@ -130,8 +130,8 @@ describe('WindowService', () => {
   });
 
   it('keys on the identity, so two copies of one row still open once', () => {
-    // The Desktop copies every row into its own position-carrying object, so
-    // this pairs a row with its copy the way the Desktop hands them around.
+    // Keying on FeatureId keeps window identity stable even when callers pass
+    // distinct option objects for the same Feature.
     const copy = { id: FeatureId.About, title: 'About', x: 40, y: 80 };
 
     service.open(optionsFor(FeatureId.About, 'About'));

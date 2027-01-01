@@ -1,7 +1,7 @@
 import { InjectionToken } from '@angular/core';
 import type { StationLinkUrl } from './station-link';
 
-/** The browser's address seam: pathname, replaceState, and popstate only. */
+/** The browser's address seam: pathname, search, hash, replaceState, and popstate. */
 export function browserUrlSurface(win: Window): StationLinkUrl {
   return {
     pathname: () => win.location.pathname,
