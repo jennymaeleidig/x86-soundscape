@@ -64,12 +64,11 @@ describe('WinampComponent', () => {
     expect(mount.style.minHeight).toBe('');
   });
 
-  it('swallows rejections from WinampService.renderWinamp in ngAfterViewInit', async () => {
-    renderWinamp.mockRejectedValueOnce(new Error('load failed'));
+  it('swallows a rejected renderWinamp promise in ngAfterViewInit', async () => {
+    renderWinamp.mockRejectedValueOnce(new Error('unsupported browser'));
 
     expect(() => fixture.detectChanges()).not.toThrow();
     await Promise.resolve();
-
     expect(renderWinamp).toHaveBeenCalledTimes(1);
   });
 });
